@@ -1,110 +1,68 @@
-import React, { useEffect, useState } from 'react';
-import { KeyRound, LockKeyhole, LogOut, Mail, ShieldCheck } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { ArrowRight, BookOpen, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { getSupabaseClient } from '@/services/supabaseClient';
-import { useNexusStore } from '@/store/useNexusStore';
+import { authClient } from '@/services/supabaseClient';
+import { loginAlias } from '@/services/nickname';
 
-/** Supabase Auth email OTP. Credentials and access tokens never pass through NEXUS state. */
-export function SupabaseAuthPanel({ url, anonKey }: { url: string; anonKey: string }) {
-  const setSupabaseConfig = useNexusStore(state => state.setSupabaseConfig);
-  const [email, setEmail] = useState('');
-  const [signedIn, setSignedIn] = useState<string | null>(null);
-  const [member, setMember] = useState(false);
-  const [info, setInfo] = useState('');
+export function SupabaseAuthPanel() {
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (!url || !anonKey) return;
-    const client = getSupabaseClient(url, anonKey);
-    if (!client) return;
-    let live = true;
-    const inspect = async () => {
-      try {
-        const { data: { user } } = await client.auth.getUser();
-        if (!live) return;
-        setSignedIn(user?.email || null);
-        if (user) {
-          const { data, error } = await client.from('nexus_members')
-            .select('user_id').eq('user_id', user.id).maybeSingle();
-          if (!live) return;
-          setMember(Boolean(data) && !error);
-          setSupabaseConfig({ url, anonKey, isConnected: Boolean(data) && !error, autoSync: Boolean(data) && !error });
-        } else {
-          setMember(false);
-          setSupabaseConfig({ isConnected: false, autoSync: false });
-        }
-      } catch {
-        if (live) setMember(false);
-      }
-    };
-    void inspect();
-    const { data: { subscription } } = client.auth.onAuthStateChange(() => {
-      // Defer the DB check outside the auth callback's internal lock.
-      window.setTimeout(() => { if (live) void inspect(); }, 0);
-    });
-    return () => { live = false; subscription.unsubscribe(); };
-  }, [url, anonKey, setSupabaseConfig]);
-
-  const sendLink = async () => {
-    const client = getSupabaseClient(url, anonKey);
-    if (!client || !email.includes('@')) { setInfo('Укажи корректный email и настройки Supabase'); return; }
-    setBusy(true); setInfo('');
+  const signIn = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!authClient || busy) return;
+    const email = loginAlias(name);
+    if (!email) return setError('Введи ник латиницей, без адреса почты.');
+    setBusy(true);
+    setError('');
     try {
-      const { error } = await client.auth.signInWithOtp({
-        email: email.trim(),
-        options: {
-          shouldCreateUser: false,
-          emailRedirectTo: window.location.origin + window.location.pathname,
-        },
-      });
-      setInfo(error ? 'Ошибка отправки ссылки: ' + error.message : 'Ссылка для входа отправлена. Проверь почту.');
+      const result = await authClient.auth.signInWithPassword({ email, password });
+      if (result.error) {
+        setError(result.error.status === 429 ? 'Слишком много попыток. Попробуй позже.'
+          : 'Не удалось войти. Проверь ник и пароль.');
+        setPassword('');
+        setVisible(false);
+      }
     } catch {
-      setInfo('Не удалось отправить ссылку для входа');
-    } finally { setBusy(false); }
+      setError('Не удалось связаться с сервером входа.');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const signOut = async () => {
-    const client = getSupabaseClient(url, anonKey);
-    if (!client) return;
-    await client.auth.signOut();
-    setMember(false); setSignedIn(null);
-    setSupabaseConfig({ isConnected: false, autoSync: false });
-    setInfo('Выход выполнен. Локальные данные остаются на устройстве.');
-  };
-
-  return (
-    <div className="space-y-3 rounded-xl border border-white/10 bg-zinc-900/60 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-semibold"><LockKeyhole className="size-4" /> Безопасный вход</div>
-        <Badge variant="outline" className="border-white/10 text-zinc-400">
-          {member ? <><ShieldCheck className="mr-1 size-3" /> Член NEXUS</> : 'Облако заблокировано'}
-        </Badge>
+  return <form className="space-y-6 rounded-2xl border border-white/10 bg-zinc-900/60 p-6 sm:p-8" onSubmit={signIn}>
+    <header>
+      <div className="flex items-center gap-2 text-sm font-medium tracking-widest text-zinc-400"><BookOpen size={18} />NEXUS</div>
+      <h1 className="mt-6 text-3xl font-semibold tracking-tight">Книга жизни</h1>
+      <p className="mt-2 text-sm text-zinc-400">Войди, чтобы открыть свои страницы и общие планы.</p>
+    </header>
+    <div className="space-y-4">
+      <label className="block text-sm" htmlFor="nickname">Ник
+        <Input id="nickname" className="mt-2 h-11" name="username" required maxLength={32}
+          autoComplete="username" autoCapitalize="none" spellCheck={false} value={name}
+          onChange={event => setName(event.target.value)} />
+      </label>
+      <div className="relative">
+        <label className="block text-sm" htmlFor="password">Пароль</label>
+        <Input id="password" className="mt-2 h-11 pr-12" required type={visible ? 'text' : 'password'}
+          name="password" autoComplete="current-password" value={password}
+          onChange={event => setPassword(event.target.value)} />
+        <Button type="button" variant="ghost" className="absolute bottom-0 right-0 size-11"
+          aria-label={visible ? 'Скрыть пароль' : 'Показать пароль'} onClick={() => setVisible(!visible)}>
+          {visible ? <EyeOff /> : <Eye />}
+        </Button>
       </div>
-      {signedIn ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-zinc-300">
-            <span className="block">{signedIn}</span>
-            <span className="text-zinc-500">{member ? 'Доступ подтверждён серверной политикой' : 'Вход выполнен, но нет членства в NEXUS'}</span>
-          </div>
-          <Button size="sm" variant="outline" onClick={signOut}><LogOut className="mr-2 size-4" /> Выйти</Button>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-56 flex-1 text-xs text-zinc-400">
-            Email зарегистрированного участника
-            <Input className="mt-1" type="email" autoComplete="email" value={email}
-              onChange={event => setEmail(event.target.value)} placeholder="email@example.com" />
-          </label>
-          <Button size="sm" disabled={busy} onClick={sendLink}><Mail className="mr-2 size-4" /> {busy ? 'Отправка…' : 'Ссылка для входа'}</Button>
-        </div>
-      )}
-      <p className="flex items-start gap-2 text-xs leading-relaxed text-zinc-500">
-        <KeyRound className="mt-0.5 size-4 shrink-0" />
-        Синхронизация включается только после входа и подтверждения членства через RLS. SQL-миграцию в Supabase применяет владелец проекта. Вход по ссылке не создаёт нового участника автоматически.
-      </p>
-      {info && <p role="status" className="text-xs text-zinc-300">{info}</p>}
     </div>
-  );
+    {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+    <Button className="h-11 w-full bg-zinc-100 text-zinc-950 hover:bg-white" disabled={busy} type="submit">
+      {busy ? 'Входим…' : 'Войти'} <ArrowRight />
+    </Button>
+    {import.meta.env.MODE === 'personal' && <p className="border-t border-white/10 pt-4 text-sm leading-5 text-zinc-400">
+      Впервые здесь? Открой «Первый вход.command» в папке NEXUS-sandbox на этом Mac и задай пароль.
+    </p>}
+  </form>;
 }

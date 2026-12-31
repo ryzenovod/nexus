@@ -14,33 +14,40 @@ export interface PrivateFinanceSnapshot {
   pendingAmountKopeks: number;
 }
 
-let snapshot: PrivateFinanceSnapshot | null = null;
-const listeners = new Set<() => void>();
+export function createPrivateFinanceOverview() {
+  let snapshot: PrivateFinanceSnapshot | null = null;
+  const listeners = new Set<() => void>();
 
-export const getPrivateFinanceSnapshot = (): PrivateFinanceSnapshot | null => snapshot;
+  const getPrivateFinanceSnapshot = (): PrivateFinanceSnapshot | null => snapshot;
 
-export function subscribePrivateFinance(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  function subscribePrivateFinance(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  }
+
+  function publishPrivateFinance(rows: BankRow[]): void {
+    const all = computeStats(rows);
+    const personal = computeStats(rows.filter(r => r.contour === 'ЛИЧНЫЙ'));
+    const joint = computeStats(rows.filter(r => r.contour === 'СОВМЕСТНЫЙ'));
+    snapshot = Object.freeze({
+      transactionCount: all.count,
+      personalExpenseKopeks: personal.expense,
+      jointExpenseKopeks: joint.expense,
+      confirmedIncomeKopeks: all.income,
+      pendingCount: all.pendingCount,
+      pendingAmountKopeks: all.pendingAmount,
+    });
+    for (const listener of listeners) listener();
+  }
+
+  function clearPrivateFinance(): void {
+    if (snapshot === null) return;
+    snapshot = null;
+    for (const listener of listeners) listener();
+  }
+
+  return { getPrivateFinanceSnapshot, subscribePrivateFinance, publishPrivateFinance, clearPrivateFinance };
 }
 
-export function publishPrivateFinance(rows: BankRow[]): void {
-  const all = computeStats(rows);
-  const personal = computeStats(rows.filter(r => r.contour === 'ЛИЧНЫЙ'));
-  const joint = computeStats(rows.filter(r => r.contour === 'СОВМЕСТНЫЙ'));
-  snapshot = Object.freeze({
-    transactionCount: all.count,
-    personalExpenseKopeks: personal.expense,
-    jointExpenseKopeks: joint.expense,
-    confirmedIncomeKopeks: all.income,
-    pendingCount: all.pendingCount,
-    pendingAmountKopeks: all.pendingAmount,
-  });
-  for (const listener of listeners) listener();
-}
-
-export function clearPrivateFinance(): void {
-  if (snapshot === null) return;
-  snapshot = null;
-  for (const listener of listeners) listener();
-}
+export const offlineFinanceOverview = createPrivateFinanceOverview();
+export const { getPrivateFinanceSnapshot, subscribePrivateFinance, publishPrivateFinance, clearPrivateFinance } = offlineFinanceOverview;

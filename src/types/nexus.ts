@@ -207,14 +207,6 @@ export interface CoupleGamification {
 
 export type AtmosphereMode = 'twilight' | 'cyber' | 'transparent';
 
-export interface SupabaseConfig {
-  url: string;
-  anonKey: string;
-  isConnected: boolean;
-  autoSync: boolean;
-  lastSyncAt: string | null;
-}
-
 export interface TelegramConfig {
   botToken: string;
   chatIdEgor: string;

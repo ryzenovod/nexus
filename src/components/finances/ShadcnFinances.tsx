@@ -1,3 +1,6 @@
+import { archivedCard } from '@/finance/archivedBank';
+import { useAccount } from '@/components/settings/AccountWorkspace';
+import { displayNickname } from '@/services/nickname';
 import { openExternalUrl } from '@/lib/safeExternalUrl';
 import React, { useState, useMemo } from 'react';
 import { 
@@ -74,7 +77,7 @@ export const CARD_GRADIENT_PRESETS: Record<CardGradientPreset, {
     badgeBg: 'bg-emerald-500',
   },
   titanium: {
-    name: 'Титан Black (Т-Банк)',
+    name: 'Титан',
     gradient: 'bg-[radial-gradient(circle_at_top_left,#52525b_0%,#27272a_50%,#09090b_100%)]',
     glowColor: 'rgba(245, 158, 11, 0.35)',
     chipVariant: 'platinum',
@@ -143,9 +146,6 @@ const getCardDigits = (card: CashbackCard): string => {
 };
 
 const getCardTag = (card: CashbackCard): string => {
-  if (card.id === 'cb-tbank' || card.bankName.toLowerCase().includes('т-банк')) {
-    return 'Егор · Т-Банк Black';
-  }
   if (card.specialFeature && !card.specialFeature.toLowerCase().includes('общий счет') && !card.specialFeature.toLowerCase().includes('совместный счет')) {
     return card.specialFeature;
   }
@@ -202,7 +202,8 @@ export const ShadcnFinances: React.FC = () => {
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false);
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const [cardFormBankName, setCardFormBankName] = useState('');
-  const [cardFormUser, setCardFormUser] = useState<'egor' | 'anya' | 'joint'>('egor');
+  const profile = displayNickname(useAccount()?.user.email) === 'anya' ? 'anya' : 'egor';
+  const [cardFormUser, setCardFormUser] = useState<'egor' | 'anya' | 'joint'>(profile);
   const [cardFormPreset, setCardFormPreset] = useState<CardGradientPreset>('sapphire');
   const [cardFormDigits, setCardFormDigits] = useState('');
   const [cardFormSpecial, setCardFormSpecial] = useState('');
@@ -220,7 +221,8 @@ export const ShadcnFinances: React.FC = () => {
   const egorProgress = egorTarget > 0 ? Math.min(100, Math.round((budget.egorContribution / egorTarget) * 100)) : 0;
   const anyaProgress = anyaTarget > 0 ? Math.min(100, Math.round((budget.anyaContribution / anyaTarget) * 100)) : 0;
 
-  const cardsList = (cashbackCards && cashbackCards.length > 0) ? cashbackCards : initialCashbackCards;
+  const activeCards = cashbackCards.filter(card => card.id !== 'cb-placeholder' && !archivedCard(card));
+  const cardsList: CashbackCard[] = activeCards.length ? activeCards : [{ ...initialCashbackCards[0], user: profile }];
   const currentCard = cardsList.find(c => c.id === activeCardId) || cardsList[0] || initialCashbackCards[0];
 
   const dueBillsAmount = useMemo(() => {
@@ -269,7 +271,7 @@ export const ShadcnFinances: React.FC = () => {
   const handleOpenAddCard = () => {
     setEditingCardId(null);
     setCardFormBankName('');
-    setCardFormUser('egor');
+    setCardFormUser(profile);
     setCardFormPreset('sapphire');
     setCardFormDigits('');
     setCardFormSpecial('');
@@ -289,6 +291,10 @@ export const ShadcnFinances: React.FC = () => {
   const handleSaveCardForm = (e: React.FormEvent) => {
     e.preventDefault();
     if (!cardFormBankName.trim()) return;
+    if (archivedCard({ id: editingCardId || '', bankName: cardFormBankName, user: cardFormUser })) {
+      window.alert('Эта карта в архиве. Прошлые операции доступны в реестре.');
+      return;
+    }
 
     const digitsClean = cardFormDigits.replace(/\D/g, '').slice(-4) || '0000';
     const holder = cardFormUser === 'anya' ? 'ANYA' : 'EGOR';
@@ -314,13 +320,8 @@ export const ShadcnFinances: React.FC = () => {
         digits: digitsClean,
         cardHolder: holder,
         specialFeature: special,
-        activeMonth: 'Ноябрь 2026',
-        categories: [
-          { category: 'Супермаркеты', percent: 5 },
-          { category: '1% на все покупки', percent: 1 },
-        ],
-        claimed: true,
-        claimDeadline: 'Выбран',
+        categories: [],
+        claimed: false,
       });
       setActiveCardId(newId);
     }
@@ -1219,7 +1220,7 @@ export const ShadcnFinances: React.FC = () => {
               </label>
               <Input
                 required
-                placeholder="например: Т-Банк, Сбер, ВТБ, WB Банк"
+                placeholder="Сбер, ВТБ, WB Банк"
                 value={cardFormBankName}
                 onChange={(e) => setCardFormBankName(e.target.value)}
                 className="h-9 text-xs rounded-full bg-white/[0.04] border-white/[0.08]"
@@ -1295,7 +1296,7 @@ export const ShadcnFinances: React.FC = () => {
                   Подпись / Особенность
                 </label>
                 <Input
-                  placeholder="например: Егор · Т-Банк Black"
+                  placeholder="Основная карта"
                   value={cardFormSpecial}
                   onChange={(e) => setCardFormSpecial(e.target.value)}
                   className="h-9 text-xs rounded-full bg-white/[0.04] border-white/[0.08]"

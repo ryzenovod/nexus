@@ -15,3 +15,9 @@ dist-ssr
 
 # Sensitive local live sync snapshot, never publish
 public/live-data.json
+
+# Local-only personal build
+dist-personal/
+
+# Local Supabase CLI state
+supabase/.temp/

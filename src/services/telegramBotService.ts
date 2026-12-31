@@ -60,7 +60,6 @@ class TelegramBotService {
         if (item.link) text += `   🔗 [Ссылка на товар](${item.link})\n`;
       });
       text += `\n💰 *Итого к покупке:* ~*${totalBudget.toLocaleString('ru-RU')} ₽*\n`;
-      text += `💡 *Рекомендация по оплате:* Т-Банк (6% категория Дом/Ремонт) или WB Банк (-7%)\n\n`;
     }
 
     if (pending.length > 0) {

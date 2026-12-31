@@ -1,4 +1,5 @@
-import { create } from 'zustand';
+import { createContext, useContext } from 'react';
+import { createStore, useStore } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import confetti from 'canvas-confetti';
 import { 
@@ -17,7 +18,6 @@ import {
   TaskCategory,
   VoteStatus,
   StudySpace,
-  SupabaseConfig,
   CoupleGamification,
   AtmosphereMode,
   TelegramConfig,
@@ -44,12 +44,6 @@ import {
   initialHSECalculators,
   initialRUDNSubjects
 } from '../data/blueprintAndDatesData';
-import { 
-  getSupabaseClient, 
-  executeBidirectionalSync,
-  fetchNexusSyncFeed,
-  pushSharedStateToNexusSync
-} from '../services/supabaseClient';
 import { cozyAudio } from '../utils/CozyAudioSynthesizer';
 import { soundEffects } from '../utils/soundEffects';
 import { telegramBotService } from '../services/telegramBotService';
@@ -115,9 +109,6 @@ export interface NexusState {
   pomodoroUser: 'egor' | 'anya' | 'together';
   pomodoroCompletedSessions: number;
 
-  // Supabase
-  supabaseConfig: SupabaseConfig;
-  isSyncing: boolean;
 
   // Actions
   addTask: (task: Omit<NexusTask, 'id' | 'createdAt' | 'order'>) => void;
@@ -197,8 +188,6 @@ export interface NexusState {
   // Live Data Pipeline Sync
   setGcalEvents: (events: GCalEvent[]) => void;
   syncWithLivePipeline: () => Promise<{ success: boolean; count?: number; error?: string; source?: string }>;
-  pushCloudState: () => Promise<boolean>;
-  saveSupabaseToLocalEnv: (url: string, key: string) => Promise<{ success: boolean; message?: string }>;
 
   addStudyWorkItem: (item: Omit<StudyWorkItem, 'id'>) => void;
   updateStudyWorkItem: (id: string, updates: Partial<StudyWorkItem>) => void;
@@ -218,13 +207,12 @@ export interface NexusState {
   setPomodoroMode: (mode: 'work' | 'shortBreak' | 'longBreak') => void;
   setPomodoroUser: (user: 'egor' | 'anya' | 'together') => void;
 
-  setSupabaseConfig: (config: Partial<SupabaseConfig>) => void;
-  syncWithSupabase: () => Promise<void>;
   resetToDefaultData: () => void;
 }
 
 // LocalStorage Migration: Clean out sticky fake mock data from legacy cache
-if (typeof window !== 'undefined') {
+function migrateOfflineStorage() {
+  if (typeof window === 'undefined') return;
   try {
     const v4Raw = localStorage.getItem('nexus-real-sync-v4');
     if (!v4Raw) {
@@ -315,7 +303,7 @@ if (typeof window !== 'undefined') {
   } catch {}
 }
 
-export const useNexusStore = create<NexusState>()(
+export const createNexusStore = (accountScope?: string) => createStore<NexusState>()(
   persist(
     (set, get) => ({
       // Initial state
@@ -387,15 +375,6 @@ export const useNexusStore = create<NexusState>()(
       pomodoroUser: 'together',
       pomodoroCompletedSessions: 0,
 
-      supabaseConfig: {
-        url: (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_SUPABASE_URL) || 'https://sdkuyfcjmwtcevsyvbwl.supabase.co',
-        anonKey: (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_SUPABASE_PUBLISHABLE_KEY) || 'sb_publishable_DUr8B1CJtEw-0ZMSACL-2A_mJMG4LD1',
-        isConnected: false,
-        autoSync: false,
-        lastSyncAt: null,
-      },
-      isSyncing: false,
-
       // --- Task Actions ---
       addTask: (taskData) => {
         const newTask: NexusTask = {
@@ -407,7 +386,6 @@ export const useNexusStore = create<NexusState>()(
         set((state) => ({
           tasks: [newTask, ...state.tasks],
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       updateTask: (id, updates) => {
@@ -416,7 +394,6 @@ export const useNexusStore = create<NexusState>()(
             task.id === id ? { ...task, ...updates } : task
           ),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       deleteTask: (id) => {
@@ -425,7 +402,6 @@ export const useNexusStore = create<NexusState>()(
           completedTaskIds: state.completedTaskIds.filter((tid) => tid !== id),
           tasks: state.tasks.filter((task) => task.id !== id),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       toggleTaskCompletion: (id) => {
@@ -480,17 +456,6 @@ export const useNexusStore = create<NexusState>()(
             }
           }
 
-          // 6. Real TickTick completion via local dev bridge or Supabase cloud queue
-          const pid = (currentTask as any)?.projectId || '6abeae1535d42cc80be02175';
-          // No unauthenticated local TickTick write endpoint.
-
-          // Remote queue push for mobile devices (iPhone, Android, Windows)
-          const { supabaseConfig } = get();
-          if (supabaseConfig.autoSync && supabaseConfig.url && supabaseConfig.anonKey) {
-            pushSharedStateToNexusSync(supabaseConfig.url, supabaseConfig.anonKey, {
-              pendingTickTickCompletions: [{ projectId: pid, taskId: id, timestamp: Date.now() }],
-            }).catch(() => {});
-          }
         }
 
         set((state) => {
@@ -505,7 +470,6 @@ export const useNexusStore = create<NexusState>()(
             ),
           };
         });
-        get().pushCloudState().catch(() => {});
       },
 
       moveTaskToDate: (taskId, targetDate) => {
@@ -514,7 +478,6 @@ export const useNexusStore = create<NexusState>()(
             task.id === taskId ? { ...task, date: targetDate } : task
           ),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       reorderTasks: (newTasks) => {
@@ -698,7 +661,6 @@ export const useNexusStore = create<NexusState>()(
               : calc
           ),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       updateHSEComponentWeight: (calcId, compId, weight) => {
@@ -714,7 +676,6 @@ export const useNexusStore = create<NexusState>()(
               : calc
           ),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       updateRUDNSubjectScore: (subjId, field, value) => {
@@ -723,7 +684,6 @@ export const useNexusStore = create<NexusState>()(
             subj.id === subjId ? { ...subj, [field]: value } : subj
           ),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       importCalendarTasks: (newTasks) => {
@@ -867,14 +827,12 @@ export const useNexusStore = create<NexusState>()(
         set((state) => ({
           wishlist: [newItem, ...state.wishlist],
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       updateWishlistItem: (id, updates) => {
         set((state) => ({
           wishlist: state.wishlist.map((w) => (w.id === id ? { ...w, ...updates } : w)),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       voteWishlist: (id, user, vote) => {
@@ -937,14 +895,12 @@ export const useNexusStore = create<NexusState>()(
         }));
 
         // Mirror to Cloud
-        get().pushCloudState().catch(() => {});
       },
 
       deleteWishlistItem: (id) => {
         set((state) => ({
           wishlist: state.wishlist.filter((w) => w.id !== id),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       convertWishlistToTask: (id) => {
@@ -972,7 +928,6 @@ export const useNexusStore = create<NexusState>()(
           tasks: [newTask, ...state.tasks],
           wishlist: state.wishlist.filter((w) => w.id !== id),
         }));
-        get().pushCloudState().catch(() => {});
 
         try {
           confetti({ particleCount: 40, spread: 50 });
@@ -1004,7 +959,6 @@ export const useNexusStore = create<NexusState>()(
             },
           };
         });
-        get().pushCloudState().catch(() => {});
       },
 
       updateTransaction: (id, updates) => {
@@ -1030,7 +984,6 @@ export const useNexusStore = create<NexusState>()(
             },
           };
         });
-        get().pushCloudState().catch(() => {});
       },
 
       deleteTransaction: (id) => {
@@ -1053,7 +1006,6 @@ export const useNexusStore = create<NexusState>()(
             },
           };
         });
-        get().pushCloudState().catch(() => {});
       },
 
       updateBudget: (updates) => {
@@ -1064,7 +1016,6 @@ export const useNexusStore = create<NexusState>()(
             lastUpdated: new Date().toISOString(),
           },
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       updateBudgetContributions: (egor, anya, target) => {
@@ -1083,7 +1034,6 @@ export const useNexusStore = create<NexusState>()(
             },
           };
         });
-        get().pushCloudState().catch(() => {});
       },
 
       updateBudgetBalance: (balance) => {
@@ -1094,7 +1044,6 @@ export const useNexusStore = create<NexusState>()(
             lastUpdated: new Date().toISOString(),
           },
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       claimGpbCashback: (amount) => {
@@ -1173,7 +1122,6 @@ export const useNexusStore = create<NexusState>()(
           });
         } catch {}
 
-        get().pushCloudState().catch(() => {});
       },
 
       addCashbackCard: (cardData) => {
@@ -1195,21 +1143,18 @@ export const useNexusStore = create<NexusState>()(
         set((state) => ({
           cashbackCards: [...state.cashbackCards, newCard],
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       updateCashbackCard: (id, updates) => {
         set((state) => ({
           cashbackCards: state.cashbackCards.map((c) => (c.id === id ? { ...c, ...updates } : c)),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       deleteCashbackCard: (id) => {
         set((state) => ({
           cashbackCards: state.cashbackCards.filter((c) => c.id !== id),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       toggleCashbackClaimed: (id) => {
@@ -1218,7 +1163,6 @@ export const useNexusStore = create<NexusState>()(
             card.id === id ? { ...card, claimed: !card.claimed } : card
           ),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       addCashbackCategory: (cardId, category, percent) => {
@@ -1232,7 +1176,6 @@ export const useNexusStore = create<NexusState>()(
               : card
           ),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       updateCashbackCategory: (cardId, categoryIndex, updates) => {
@@ -1246,7 +1189,6 @@ export const useNexusStore = create<NexusState>()(
             return { ...card, categories: updated };
           }),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       removeCashbackCategory: (cardId, categoryIndex) => {
@@ -1260,7 +1202,6 @@ export const useNexusStore = create<NexusState>()(
               : card
           ),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       updateMeterReadings: (billId, readings) => {
@@ -1290,7 +1231,6 @@ export const useNexusStore = create<NexusState>()(
             bill.id === id ? { ...bill, ...updates } : bill
           ),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       addUtilityBill: (billData) => {
@@ -1302,14 +1242,12 @@ export const useNexusStore = create<NexusState>()(
         set((state) => ({
           utilityBills: [...state.utilityBills, newBill],
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       deleteUtilityBill: (id) => {
         set((state) => ({
           utilityBills: state.utilityBills.filter((b) => b.id !== id),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       resetUtilityBillsMonth: (monthText) => {
@@ -1323,7 +1261,6 @@ export const useNexusStore = create<NexusState>()(
             commission: 0,
           })),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       updateColumnMeta: (colId, meta) => {
@@ -1336,7 +1273,6 @@ export const useNexusStore = create<NexusState>()(
             },
           },
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       updateHSECourseName: (calcId, courseName) => {
@@ -1345,7 +1281,6 @@ export const useNexusStore = create<NexusState>()(
             c.id === calcId ? { ...c, courseName } : c
           ),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       updateRUDNSubjectName: (subjId, subjectName) => {
@@ -1354,7 +1289,6 @@ export const useNexusStore = create<NexusState>()(
             s.id === subjId ? { ...s, subjectName } : s
           ),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       // --- Study & Work Actions ---
@@ -1367,7 +1301,6 @@ export const useNexusStore = create<NexusState>()(
         set((state) => ({
           studyWorkItems: [newItem, ...state.studyWorkItems],
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       updateStudyWorkItem: (id, updates) => {
@@ -1376,7 +1309,6 @@ export const useNexusStore = create<NexusState>()(
             item.id === id ? { ...item, ...updates } : item
           ),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       updateStudyWorkStatus: (id, status) => {
@@ -1392,14 +1324,12 @@ export const useNexusStore = create<NexusState>()(
             item.id === id ? { ...item, status } : item
           ),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       deleteStudyWorkItem: (id) => {
         set((state) => ({
           studyWorkItems: state.studyWorkItems.filter((item) => item.id !== id),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       toggleStudyWorkSubtask: (itemId, subtaskId) => {
@@ -1412,7 +1342,6 @@ export const useNexusStore = create<NexusState>()(
             return { ...item, subtasks: updatedSubtasks };
           }),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       addStudyWorkSubtask: (itemId, title) => {
@@ -1424,7 +1353,6 @@ export const useNexusStore = create<NexusState>()(
             return { ...item, subtasks: [...(item.subtasks || []), newSub] };
           }),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       deleteStudyWorkSubtask: (itemId, subtaskId) => {
@@ -1437,21 +1365,18 @@ export const useNexusStore = create<NexusState>()(
             };
           }),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       addStudySpace: (space) => {
         set((state) => ({
           customStudySpaces: [...state.customStudySpaces, space],
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       deleteStudySpace: (spaceId) => {
         set((state) => ({
           customStudySpaces: state.customStudySpaces.filter((s) => s.id !== spaceId),
         }));
-        get().pushCloudState().catch(() => {});
       },
 
       setActiveStudySpace: (space) => set({ activeStudySpace: space }),
@@ -1505,182 +1430,24 @@ export const useNexusStore = create<NexusState>()(
       },
       setPomodoroUser: (user) => set({ pomodoroUser: user }),
 
-      // --- Supabase Settings Actions ---
-      setSupabaseConfig: (config) => {
-        set((state) => ({
-          supabaseConfig: { ...state.supabaseConfig, ...config },
-        }));
-      },
-
-      syncWithSupabase: async () => {
-        const { supabaseConfig } = get();
-        if (!supabaseConfig.url || !supabaseConfig.anonKey) return;
-
-        set({ isSyncing: true });
-        try {
-          const client = getSupabaseClient(supabaseConfig.url, supabaseConfig.anonKey);
-          if (client) {
-            const { tasks, wishlist, transactions, studyWorkItems } = get();
-            const synced = await executeBidirectionalSync(client, {
-              tasks,
-              wishlist,
-              finances: transactions,
-              studyWork: studyWorkItems,
-            });
-
-            set((state) => ({
-              tasks: synced.tasks,
-              wishlist: synced.wishlist,
-              transactions: synced.finances,
-              studyWorkItems: synced.studyWork,
-              supabaseConfig: {
-                ...state.supabaseConfig,
-                isConnected: true,
-                lastSyncAt: new Date().toISOString(),
-              },
-            }));
-          }
-        } catch (e) {
-          console.warn('Sync failed:', e);
-        } finally {
-          set({ isSyncing: false });
-        }
-      },
-
       setGcalEvents: (events) => {
         set({ gcalEvents: events });
       },
 
       syncWithLivePipeline: async () => {
+        if (accountScope) return { success: false, error: 'Доступно в локальном режиме' };
         set({ isSyncingLive: true });
         try {
           let rawData: any = null;
-          let syncSource = 'live-data.json';
-          const { supabaseConfig } = get();
 
           // 1. Try local dev-middleware /api/live-sync
           try {
             const resp = await fetch('/api/live-sync', { signal: AbortSignal.timeout(5000) });
             if (resp.ok) {
               rawData = await resp.json();
-              syncSource = 'local-bridge (/api/live-sync)';
             }
           } catch {
             // Not local or bridge not reachable
-          }
-
-          // 2. Try Supabase REST feed if configured (for iPhone, Windows & Android remote sync)
-          if (!rawData && supabaseConfig.url && supabaseConfig.anonKey) {
-            try {
-              const cloudData = await fetchNexusSyncFeed(supabaseConfig.url, supabaseConfig.anonKey);
-              if (cloudData && cloudData.payload) {
-                rawData = cloudData.payload;
-                syncSource = 'supabase-cloud (nexus_sync)';
-
-                // If cloud has shared_state (couple votes, custom expenses, cards, tasks), merge it
-                if (cloudData.shared_state) {
-                  const ss = cloudData.shared_state;
-
-                  // Hotfix: sanitize any legacy fake mock data from cloud shared_state
-                  if (ss.budget) {
-                    if (ss.budget.totalTarget === 80000) ss.budget.totalTarget = 0;
-                    if (ss.budget.currentBalance === 5000) ss.budget.currentBalance = 0;
-                    if (ss.budget.egorContribution === 40000) ss.budget.egorContribution = 0;
-                    if (ss.budget.anyaContribution === 40000) ss.budget.anyaContribution = 0;
-                    if (ss.budget.depositDates === '10 и 25 числа каждого месяца') ss.budget.depositDates = '';
-                  }
-                  if (Array.isArray(ss.studyWorkItems)) {
-                    ss.studyWorkItems = ss.studyWorkItems.filter((it: any) => {
-                      if (!it) return false;
-                      if (['sw-1', 'sw-2', 'sw-3', 'sw-4', 'sw-5'].includes(it.id)) return false;
-                      const t = (it.title || '').toLowerCase();
-                      return (
-                        !t.includes('openmap') &&
-                        !t.includes('портфолио') &&
-                        !t.includes('дизайн-система') &&
-                        !t.includes('рудн: лекции') &&
-                        !t.includes('координация дфо') &&
-                        !t.includes('вшэ: магистратура')
-                      );
-                    });
-                  }
-                  if (Array.isArray(ss.wishlist)) {
-                    ss.wishlist = ss.wishlist.map((w: any) => {
-                      const notesLower = (w.notes || '').toLowerCase();
-                      const isFake = notesLower.includes('автоматически подтянуто') ||
-                                     notesLower.includes('боулы') ||
-                                     notesLower.includes('силиконов') ||
-                                     notesLower.includes('шеф или') ||
-                                     notesLower.includes('уточнить диаметр') ||
-                                     notesLower.includes('в ванную или коридор');
-                      return isFake ? { ...w, notes: '' } : w;
-                    });
-                  }
-                  if (ss.customColumnMeta) {
-                    if (ss.customColumnMeta['hse-egor']?.subtitle?.includes('Распределенные системы')) {
-                      ss.customColumnMeta['hse-egor'].subtitle = 'Магистратура НИУ ВШЭ';
-                    }
-                    if (ss.customColumnMeta['rudn-anya']?.subtitle?.includes('Клиническая психология')) {
-                      ss.customColumnMeta['rudn-anya'].subtitle = 'Управление продуктом · РУДН';
-                    }
-                    if (ss.customColumnMeta['yaprofi-dfo']) {
-                      ss.customColumnMeta['yaprofi-dfo'].subtitle = 'Федеральная олимпиада · ДФО ⇄ ЦФО';
-                    }
-                  }
-                  if (Array.isArray(ss.utilityBills)) {
-                    ss.utilityBills = ss.utilityBills.map((b: any) => {
-                      let periodText = b.periodText;
-                      if (periodText && (periodText.includes('Сентябрь') || periodText.includes('Октябрь-Ноябрь'))) {
-                        periodText = 'Ноябрь 2026';
-                      }
-                      return { ...b, periodText };
-                    });
-                  }
-                  if (Array.isArray(ss.rudnSubjects)) {
-                    ss.rudnSubjects = ss.rudnSubjects.map((sub: any) => {
-                      if (sub.subjectName && sub.subjectName.includes('Клиническая психология')) {
-                        return { ...sub, subjectName: 'Управление продуктом (РУДН Онлайн)' };
-                      }
-                      return sub;
-                    });
-                  }
-
-                  set((state) => {
-                    const mergedCompleted = Array.from(new Set([...(state.completedTaskIds || []), ...(ss.completedTaskIds || [])]));
-                    const mergedDeleted = Array.from(new Set([...(state.deletedTaskIds || []), ...(ss.deletedTaskIds || [])]));
-                    const deletedSet = new Set(mergedDeleted);
-                    const completedSet = new Set(mergedCompleted);
-
-                    const existingTaskIds = new Set(state.tasks.map((t) => t.id));
-                    const incomingCustomTasks: NexusTask[] = (ss.customTasks || []).filter(
-                      (ct: NexusTask) => !existingTaskIds.has(ct.id) && !deletedSet.has(ct.id)
-                    );
-
-                    const updatedTasks = state.tasks
-                      .filter((t) => !deletedSet.has(t.id))
-                      .map((t) => ({
-                        ...t,
-                        completed: completedSet.has(t.id) || t.completed,
-                      }));
-
-                    return {
-                      wishlist: ss.wishlist || state.wishlist,
-                      // Never import legacy finance transactions into this device from shared cloud state.
-                      budget: ss.budget || state.budget,
-                      // Card metadata remains private to the local device.
-                      studyWorkItems: ss.studyWorkItems || state.studyWorkItems,
-                      customStudySpaces: ss.customStudySpaces || state.customStudySpaces,
-                      completedTaskIds: mergedCompleted,
-                      deletedTaskIds: mergedDeleted,
-                      tasks: [...updatedTasks, ...incomingCustomTasks],
-                    };
-                  });
-                  get().pushCloudState().catch(() => {});
-                }
-              }
-            } catch (e) {
-              console.warn('Supabase cloud sync failed:', e);
-            }
           }
 
           // Public task snapshots are no longer served with the static website.
@@ -1850,7 +1617,7 @@ export const useNexusStore = create<NexusState>()(
           return {
             success: true,
             count: (rawData.ticktick?.results?.length || 0) + inboxItems.length,
-            source: syncSource,
+            source: 'local-bridge (/api/live-sync)',
           };
         } catch (err: any) {
           console.warn('Sync failed:', err);
@@ -1859,39 +1626,6 @@ export const useNexusStore = create<NexusState>()(
           set({ isSyncingLive: false });
         }
       },
-
-      pushCloudState: async () => {
-        const {
-          supabaseConfig,
-          wishlist,
-          budget,
-          studyWorkItems,
-          customStudySpaces,
-          completedTaskIds,
-          deletedTaskIds,
-          tasks,
-        } = get();
-        if (!supabaseConfig.url || !supabaseConfig.anonKey || !supabaseConfig.autoSync) return false;
-        try {
-          return await pushSharedStateToNexusSync(supabaseConfig.url, supabaseConfig.anonKey, {
-            wishlist,
-            budget,
-            studyWorkItems,
-            customStudySpaces,
-            completedTaskIds,
-            deletedTaskIds,
-            customTasks: tasks.filter((t) => t.id.startsWith('task-')),
-          });
-        } catch (e) {
-          console.warn('Push cloud state failed:', e);
-          return false;
-        }
-      },
-
-      saveSupabaseToLocalEnv: async (_url: string, _key: string) => ({
-        success: false,
-        message: 'Передача ключей в локальный API отключена. Используйте Supabase Auth для синхронизации.',
-      }),
 
       resetToDefaultData: () => {
         set({
@@ -1912,22 +1646,23 @@ export const useNexusStore = create<NexusState>()(
       },
     }),
     {
-      name: 'nexus-real-sync-v4',
+      name: accountScope ? 'nexus-account-v1:' + accountScope : 'nexus-real-sync-v4',
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         ...state,
         telegramConfig: { ...state.telegramConfig, botToken: '', isConnected: false },
       }),
+      merge: (stored, current) => {
+        const { supabaseConfig, pendingTickTickCompletions, isSyncing, ...local } =
+          (stored ?? {}) as Partial<NexusState> & Record<string, unknown>;
+        return { ...current, ...local };
+      },
       onRehydrateStorage: () => (state) => {
         if (!state) return;
         // Never revive unsafe legacy credentials or unauthenticated cloud-write state.
         if (state.telegramConfig) {
           state.telegramConfig.botToken = '';
           state.telegramConfig.isConnected = false;
-        }
-        if (state.supabaseConfig) {
-          state.supabaseConfig.isConnected = false;
-          state.supabaseConfig.autoSync = false;
         }
         // Ensure completedTaskIds and deletedTaskIds exist
         if (!state.completedTaskIds) state.completedTaskIds = [];
@@ -2037,16 +1772,6 @@ export const useNexusStore = create<NexusState>()(
           // Sanitize card holders (strictly EGOR or ANYA, zero BELOUSOV) and strip fake digits
           state.cashbackCards = state.cashbackCards.map((c) => {
             const cleanDigits = c.digits && fakeDigits.has(c.digits) ? undefined : c.digits;
-            if (c.id === 'cb-tbank' || c.bankName.toLowerCase().includes('т-банк')) {
-              return {
-                ...c,
-                user: 'egor' as const,
-                cardHolder: 'EGOR',
-                bankName: 'Т-Банк Black',
-                specialFeature: 'Егор · Т-Банк Black',
-                digits: cleanDigits,
-              };
-            }
             return {
               ...c,
               cardHolder: c.user === 'anya' ? 'ANYA' : 'EGOR',
@@ -2136,3 +1861,22 @@ export const useNexusStore = create<NexusState>()(
     }
   )
 );
+
+export const NexusStoreContext = createContext<ReturnType<typeof createNexusStore> | null>(null);
+let offlineStore: ReturnType<typeof createNexusStore> | undefined;
+const selectState = (state: NexusState) => state;
+
+function getOfflineStore() {
+  if (!offlineStore) {
+    migrateOfflineStorage();
+    offlineStore = createNexusStore();
+  }
+  return offlineStore;
+}
+
+export function useNexusStore(): NexusState;
+export function useNexusStore<T>(selector: (state: NexusState) => T): T;
+export function useNexusStore<T>(selector: (state: NexusState) => T = selectState as (state: NexusState) => T): T {
+  const accountStore = useContext(NexusStoreContext);
+  return useStore(accountStore ?? getOfflineStore(), selector);
+}

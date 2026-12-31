@@ -1,26 +1,13 @@
-import { SupabaseAuthPanel } from './SupabaseAuthPanel';
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { 
   X, 
   Cloud, 
-  Database, 
-  Copy, 
-  Check, 
   Upload, 
   Download, 
   RotateCcw, 
-  AlertTriangle,
-  ExternalLink,
-  ShieldCheck,
-  RefreshCw
 } from 'lucide-react';
 import { useNexusStore } from '../../store/useNexusStore';
-import { 
-  SUPABASE_SQL_SCHEMA, 
-  testSupabaseConnection 
-} from '../../services/supabaseClient';
-
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -31,13 +18,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
 }) => {
   const {
-    supabaseConfig,
-    setSupabaseConfig,
-    syncWithSupabase,
-    syncWithLivePipeline,
-    pushCloudState,
-    isSyncing,
-    isSyncingLive,
     resetToDefaultData,
     tasks,
     budget,
@@ -47,47 +27,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     addTask,
   } = useNexusStore();
 
-  const [url, setUrl] = useState(supabaseConfig.url || '');
-  const [anonKey, setAnonKey] = useState(supabaseConfig.anonKey || '');
-  const [copiedSql, setCopiedSql] = useState(false);
-  const [testResult, setTestResult] = useState<{ success?: boolean; message?: string } | null>(null);
-  const [isTesting, setIsTesting] = useState(false);
-
   // TickTick Import State
   const [ticktickText, setTicktickText] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
 
   if (!isOpen) return null;
-
-  const handleTestConnection = async () => {
-    if (!url.trim() || !anonKey.trim()) {
-      setTestResult({ success: false, message: 'Укажите URL и Anon Key проекта Supabase' });
-      return;
-    }
-
-    setIsTesting(true);
-    setTestResult(null);
-
-    const res = await testSupabaseConnection(url.trim(), anonKey.trim());
-    setIsTesting(false);
-
-    if (res.success) {
-      setTestResult({ success: true, message: 'Успешное подключение к Supabase!' });
-      setSupabaseConfig({
-        url: url.trim(),
-        anonKey: anonKey.trim(),
-        isConnected: true,
-      });
-    } else {
-      setTestResult({ success: false, message: `Ошибка: ${res.error || 'Не удалось подключиться'}` });
-    }
-  };
-
-  const handleCopySql = () => {
-    navigator.clipboard.writeText(SUPABASE_SQL_SCHEMA);
-    setCopiedSql(true);
-    setTimeout(() => setCopiedSql(false), 2000);
-  };
 
   // Export all state to JSON
   const handleExportBackup = () => {
@@ -180,11 +124,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="flex items-center gap-2">
             <Cloud className="h-5 w-5 text-amber-400" />
             <h2 className="text-base font-bold text-white">
-              Настройки & Облачная синхронизация NEXUS
+              Настройки NEXUS
             </h2>
           </div>
           <button
             type="button"
+            aria-label="Закрыть настройки"
             onClick={onClose}
             className="rounded-lg p-1 text-zinc-400 hover:text-white hover:bg-white/10"
           >
@@ -193,105 +138,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="mt-5 space-y-6">
-          {/* 1. SUPABASE CLOUD SYNC */}
-          <div className="rounded-xl border border-white/10 bg-black/30 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Database className="h-4 w-4 text-emerald-400" />
-                <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-                  Supabase Auth · защищённая синхронизация
-                </h3>
-              </div>
-              <span
-                className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-mono font-semibold border ${
-                  supabaseConfig.isConnected
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                    : 'bg-white/[0.04] text-zinc-400 border-white/[0.08]'
-                }`}
-              >
-                {supabaseConfig.isConnected ? 'Подключено' : 'Offline-first (Локально)'}
-              </span>
-            </div>
-
-            <p className="text-xs text-zinc-400">
-              Безопасная синхронизация доступна только после применения SQL-миграции, входа через Supabase Auth и добавления пользователя владельцем базы. Публикация ключа anon сама по себе доступа не даёт:
-            </p>
-
-            <div className="space-y-2">
-              <div>
-                <label className="block text-[11px] font-mono text-zinc-300 mb-1">
-                  SUPABASE_PROJECT_URL:
-                </label>
-                <input
-                  type="url"
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  placeholder="https://xyzcompany.supabase.co"
-                  className="w-full rounded-lg border border-white/10 bg-black/50 px-3 py-1.5 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-emerald-500/50"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-mono text-zinc-300 mb-1">
-                  SUPABASE_PUBLISHABLE_KEY:
-                </label>
-                <input
-                  type="password"
-                  value={anonKey}
-                  onChange={(e) => setAnonKey(e.target.value)}
-                  placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..."
-                  className="w-full rounded-lg border border-white/10 bg-black/50 px-3 py-1.5 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-emerald-500/50"
-                />
-              </div>
-            </div>
-
-            <SupabaseAuthPanel url={url.trim()} anonKey={anonKey.trim()} />
-            {testResult && (
-              <div
-                className={`rounded-lg p-2.5 text-xs border ${
-                  testResult.success
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                    : 'bg-red-500/10 border-red-500/30 text-red-300'
-                }`}
-              >
-                {testResult.message}
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleTestConnection}
-                  disabled={isTesting}
-                  className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
-                >
-                  {isTesting ? 'Проверка...' : 'Проверить и сохранить'}
-                </button>
-
-              </div>
-
-              {/* One Click SQL Migration Copy */}
-              <button
-                type="button"
-                onClick={handleCopySql}
-                className="flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.06] hover:bg-white/[0.12] px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors cursor-pointer"
-              >
-                {copiedSql ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>SQL-скрипт скопирован!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5 text-amber-400" />
-                    <span>Скопировать миграцию безопасности (SQL)</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
           {/* 2. TICKTICK IMPORT */}
           <div className="rounded-xl border border-white/10 bg-black/30 p-4 space-y-3">
             <div className="flex items-center gap-2">

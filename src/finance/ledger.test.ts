@@ -1,3 +1,4 @@
+import { archivedCard } from './archivedBank';
 import { describe, expect, it } from 'vitest';
 import {
   type BankRow, applyDecisions, combineMaster, computeStats, DECISION_COLUMNS,
@@ -124,6 +125,18 @@ describe('NEXUS local finance ledger', () => {
     expect(coverage.find(r => r.bank === 'Тестовый банк')).toMatchObject({
       count: 1, imported: true, first: sample.date, last: sample.date,
     });
+  });
+
+  it('archives only Egor’s former bank without losing statement history', () => {
+    expect(bankCoverage([], 'egor').some(item => item.bank === 'Т-Банк')).toBe(false);
+    expect(bankCoverage([], 'anya')).toContainEqual(expect.objectContaining({bank:'Т-Банк', imported:false}));
+    const rows = ['Т‑Банк', 'Тинькофф Банк', 'T-Bank'].map(bank => ({ ...sample, bank }));
+    const history = bankCoverage(rows, 'egor').filter(item => item.archived);
+    expect(history).toEqual([{bank:'Т-Банк', count:3, imported:true, archived:true, first:sample.date, last:sample.date}]);
+    expect(bankCoverage(rows, 'anya').some(item => item.archived)).toBe(false);
+    expect(archivedCard({id:'cb-tbank', user:'anya', bankName:'Т-Банк'})).toBe(false);
+    expect(archivedCard({id:'legacy', user:'egor', bankName:'Т-Банк Black'})).toBe(true);
+    expect(archivedCard({id:'legacy', user:'egor', bankName:'Кредит Банк'})).toBe(false);
   });
 
   it('normalizes known bank labels without double-counting accounts', () => {

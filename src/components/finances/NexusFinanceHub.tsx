@@ -1,6 +1,6 @@
+import { displayNickname } from '@/services/nickname';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ColumnDef, type SortingState, flexRender, getCoreRowModel, getPaginationRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertTriangle, ArrowDownToLine, FileUp, KeyRound, LockKeyhole, RefreshCw, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,21 +11,19 @@ import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ShadcnFinances } from './ShadcnFinances';
 import { auditInternalTransferPairs } from '@/finance/transferPairs';
 import { possibleDuplicateImports } from '@/finance/duplicates';
-import { clearPrivateFinance, publishPrivateFinance } from '@/finance/privateOverview';
+import { LedgerLockedError } from '@/finance/storage';
+import { useAccount, useLocalFinance } from '@/components/settings/AccountWorkspace';
+import { AccountExpenses } from './AccountExpenses';
 import { planCsvImport, type ImportPlan } from '@/finance/importPlan';
 import {
   applyDecisions, combineMaster, computeStats, CONTOURS, DECISION_COLUMNS, DECISIONS,
   auditLedgerQuality, bankCoverage, editRow, exportCSV, FLOWS, isPending, kopeks, MASTER_COLUMNS, money, parseMaster, PAYERS, reconcileVerifiedMaster, sources,
   type BankRow, type Contour,
 } from '@/finance/ledger';
-import {
-  LedgerLockedError, enablePrivateEncryption, loadPrivateLedger, lockPrivateLedger,
-  savePrivateLedger, unlockPrivateLedger, exportEncryptedLedgerBackup, importEncryptedLedgerBackup,
-  rebuildLockedLedgerFromCSV, exportPreviousEncryptedLedgerBackup, hasPreviousEncryptedLedgerBackup, changePrivateLedgerPassword,
-} from '@/finance/storage';
+const ShadcnFinances = React.lazy(() => import('./ShadcnFinances').then(m => ({ default: m.ShadcnFinances })));
+const MonthlyChart = React.lazy(() => import('./MonthlyChart'));
 
 type GridMode = 'ledger' | 'joint' | 'review';
 
@@ -147,6 +145,15 @@ function downloadFile(name: string, contents: string, mime: string) {
 const downloadCSV = (name: string, csv: string) => downloadFile(name, csv, 'text/csv;charset=utf-8');
 
 export const NexusFinanceHub: React.FC = () => {
+  const account = useAccount();
+  const { ledger: privateLedger, overview } = useLocalFinance();
+  const { clearPrivateFinance, publishPrivateFinance } = overview;
+  const {
+    enablePrivateEncryption, loadPrivateLedger, lockPrivateLedger, savePrivateLedger,
+    unlockPrivateLedger, exportEncryptedLedgerBackup, importEncryptedLedgerBackup,
+    rebuildLockedLedgerFromCSV, exportPreviousEncryptedLedgerBackup,
+    hasPreviousEncryptedLedgerBackup, changePrivateLedgerPassword,
+  } = privateLedger;
   const [ledger, setLedger] = useState<BankRow[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [storageAvailable, setStorageAvailable] = useState(false);
@@ -293,7 +300,9 @@ export const NexusFinanceHub: React.FC = () => {
   const stats = useMemo(() => computeStats(visible), [visible]);
   const jointStats = useMemo(() => computeStats(ledger.filter(r => r.contour === 'СОВМЕСТНЫЙ')), [ledger]);
   const bankList = useMemo(() => sources(ledger), [ledger]);
-  const coverage = useMemo(() => bankCoverage(ledger), [ledger]);
+  const owner = account ? displayNickname(account.user.email) : 'egor';
+  const coverage = useMemo(() => bankCoverage(ledger, owner), [ledger, owner]);
+  const activeCoverage = coverage.filter(item => !item.archived);
   const quality = useMemo(() => auditLedgerQuality(ledger), [ledger]);
   const transferAudit = useMemo(() => auditInternalTransferPairs(ledger), [ledger]);
   const duplicateGroups = useMemo(() => possibleDuplicateImports(ledger), [ledger]);
@@ -456,6 +465,7 @@ export const NexusFinanceHub: React.FC = () => {
   const reviewForGrid = filtered(ledger.filter(isPending));
 
   return <div className="space-y-5 pb-12">
+    {account && <AccountExpenses account={account} />}
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
         <div className="mb-2 flex items-center gap-2 text-xs text-zinc-500"><Wallet className="size-4" /> NEXUS / Finance <Badge variant="outline" className="border-white/10 text-[10px] font-normal text-zinc-400">Локальный реестр</Badge></div>
@@ -655,13 +665,9 @@ export const NexusFinanceHub: React.FC = () => {
         <div className="grid gap-4 lg:grid-cols-2">
           <Card><CardHeader><CardTitle className="text-base">Подтверждённые расходы по месяцам</CardTitle></CardHeader>
             <CardContent className="h-64">
-              {stats.months.length ? <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={stats.months}><CartesianGrid strokeDasharray="3 3" stroke="#303036" vertical={false} />
-                  <XAxis dataKey="month" tick={{ fill: '#a1a1aa', fontSize: 11 }} /><YAxis tick={{ fill: '#a1a1aa', fontSize: 11 }} />
-                  <Tooltip formatter={value => money(Math.round(Number(value ?? 0)))} />
-                  <Bar name="Расходы" dataKey="amount" fill="#a1a1aa" radius={[5, 5, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer> : <p className="pt-8 text-sm text-zinc-500">Пока нет подтверждённых расходов.</p>}
+              {stats.months.length ? <React.Suspense fallback={<p role="status">Загружаем график…</p>}>
+                <MonthlyChart months={stats.months} />
+              </React.Suspense> : <p className="pt-8 text-sm text-zinc-500">Пока нет подтверждённых расходов.</p>}
             </CardContent>
           </Card>
           <Card><CardHeader><CardTitle className="text-base">Категории подтверждённых расходов</CardTitle></CardHeader>
@@ -721,7 +727,6 @@ export const NexusFinanceHub: React.FC = () => {
               </Table>
               {!personalPeriodStats.categories.length && <p className={muted}>В выбранном месяце подтверждённых расходов по категориям пока нет.</p>}
             </> : <p className={muted}>Нет загруженных операций личного контура.</p>}
-            <p className={muted}>Месячные лимиты пока не заданы пользователем; система не придумывает плановые суммы.</p>
           </CardContent>
         </Card>
         <FinanceGrid data={filtered(ledger.filter(r => r.contour === 'ЛИЧНЫЙ'))} mode="ledger" onEdit={update} />
@@ -760,7 +765,7 @@ export const NexusFinanceHub: React.FC = () => {
             <p className={muted}>Даты получены только из импортированных операций; наличие строк не подтверждает полноту выписки.</p>
           </div>
           <span className="text-xs text-zinc-400">
-            {coverage.filter(item=>item.imported).length} из {coverage.length} источников представлены
+            {activeCoverage.filter(item=>item.imported).length} из {activeCoverage.length} активных источников
           </span>
         </div>
         <Card><CardContent className="p-0">
@@ -778,7 +783,7 @@ export const NexusFinanceHub: React.FC = () => {
               <TableCell className="tabular-nums">{item.first ?? '—'}</TableCell>
               <TableCell className="tabular-nums">{item.last ?? '—'}</TableCell>
               <TableCell className={item.imported?'text-zinc-300':'text-zinc-500'}>
-                {item.imported?'Строки загружены':'Нет загруженных строк'}
+                {item.archived ? 'Архив' : item.imported?'Строки загружены':'Нет загруженных строк'}
               </TableCell>
             </TableRow>)}</TableBody>
           </Table>
@@ -902,7 +907,11 @@ export const NexusFinanceHub: React.FC = () => {
         <FinanceGrid data={reviewForGrid} mode="review" onEdit={update} />
       </TabsContent>
 
-      <TabsContent value="old"><ShadcnFinances /></TabsContent>
+      <TabsContent value="old">
+        <React.Suspense fallback={<p role="status">Загружаем карты и ЖКХ…</p>}>
+          <ShadcnFinances />
+        </React.Suspense>
+      </TabsContent>
     </Tabs>}
   </div>;
 };

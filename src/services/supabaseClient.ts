@@ -1,259 +1,42 @@
-import securityMigrationSql from '../../supabase/security_migration.sql?raw';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { 
-  NexusTask, 
-  WishlistItem, 
-  FinanceTransaction, 
-  JointBudget, 
-  CashbackCard, 
-  UtilityBill, 
-  StudyWorkItem 
-} from '../types/nexus';
+import { createClient } from '@supabase/supabase-js';
 
-let supabaseInstance: SupabaseClient | null = null;
-let configured = '';
+const url = import.meta.env.VITE_SUPABASE_URL?.trim();
+const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
+export const accountMode = Boolean(url || publishableKey);
 
-export function getSupabaseClient(url?: string, anonKey?: string): SupabaseClient | null {
-  if (!url || !anonKey) return supabaseInstance;
+function authOrigin() {
+  if (!url || !publishableKey) return null;
   try {
     const parsed = new URL(url);
-    if (parsed.protocol !== 'https:' || !/^[a-z0-9-]+\.supabase\.co$/i.test(parsed.hostname) || parsed.username || parsed.password) {
-      return null;
-    }
-    const fingerprint = parsed.origin + '|' + anonKey;
-    if (supabaseInstance && configured === fingerprint) return supabaseInstance;
-    supabaseInstance = createClient(parsed.origin, anonKey, {
-      auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true },
-    });
-    configured = fingerprint;
-    return supabaseInstance;
+    if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) return null;
+    if (parsed.protocol === 'https:' && /^[a-z0-9-]+\.supabase\.co$/i.test(parsed.hostname)) return parsed.origin;
+    if (import.meta.env.MODE === 'personal' && parsed.origin === 'http://127.0.0.1:58440'
+        && window.location.origin === parsed.origin) return parsed.origin;
+    if (import.meta.env.DEV && import.meta.env.MODE === 'nexus-test'
+        && parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1') return parsed.origin;
   } catch {
     return null;
   }
+  return null;
 }
 
-export async function testSupabaseConnection(url: string, anonKey: string): Promise<{ success: boolean; error?: string }> {
-  try {
-    const client = await authorizedClient(url, anonKey);
-    if (!client) return { success: false, error: 'Нужен вход в Supabase Auth и подтверждённое членство в NEXUS' };
-    return { success: true };
-  } catch {
-    return { success: false, error: 'Не удалось безопасно подтвердить авторизацию' };
-  }
+export const supabaseOrigin = authOrigin();
+// Supabase also uses storageKey as a BroadcastChannel name. sessionStorage alone
+// would still deliver another tab's session to our onAuthStateChange handler.
+function tabKey(origin: string) {
+  const name = 'nexus-tab:' + origin;
+  const id = sessionStorage.getItem(name) ?? crypto.randomUUID();
+  sessionStorage.setItem(name, id);
+  return 'nexus-auth:' + id;
 }
 
-export const SUPABASE_SQL_SCHEMA = securityMigrationSql;
+export const authClient = supabaseOrigin && publishableKey ? createClient(supabaseOrigin, publishableKey, {
+  auth: { detectSessionInUrl: false, storage: window.sessionStorage, storageKey: tabKey(supabaseOrigin) },
+}) : null;
 
-async function authorizedClient(url: string, anonKey: string): Promise<SupabaseClient | null> {
-  const client = getSupabaseClient(url, anonKey);
-  if (!client) return null;
-  const { data: { user }, error } = await client.auth.getUser();
-  if (error || !user) return null;
-  const { data: membership, error: memberError } = await client
-    .from('nexus_members').select('user_id').eq('user_id', user.id).maybeSingle();
-  if (memberError || !membership) return null;
-  return client;
-}
-
-export async function fetchNexusSyncFeed(url: string, anonKey: string): Promise<{ payload: any; shared_state?: any } | null> {
-  try {
-    const client = await authorizedClient(url, anonKey);
-    if (!client) return null;
-    const { data, error } = await client.from('nexus_sync')
-      .select('payload,shared_state').eq('id', 'main_feed').maybeSingle();
-    if (error || !data) return null;
-    return { payload: data.payload, shared_state: data.shared_state };
-  } catch {
-    return null;
-  }
-}
-
-// Allow only explicit couple-workspace fields on the shared cloud channel.
-// Banking transactions, card metadata and private financial registers never belong here.
-const ALLOWED_SHARED_STATE_KEYS = new Set([
-  'wishlist', 'budget', 'studyWorkItems', 'customStudySpaces',
-  'completedTaskIds', 'deletedTaskIds', 'customTasks', 'pendingTickTickCompletions',
-]);
-
-export async function pushSharedStateToNexusSync(url: string, anonKey: string, sharedState: any): Promise<boolean> {
-  try {
-    if (!sharedState || typeof sharedState !== 'object' || Array.isArray(sharedState)) return false;
-    const safeState = Object.fromEntries(
-      Object.entries(sharedState).filter(([key]) => ALLOWED_SHARED_STATE_KEYS.has(key)),
-    );
-    if (!Object.keys(safeState).length) return false;
-    const client = await authorizedClient(url, anonKey);
-    if (!client) return false;
-    const { error } = await client.from('nexus_sync').upsert({
-      id: 'main_feed',
-      shared_state: safeState,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'id' });
-    return !error;
-  } catch {
-    return false;
-  }
-}
-
-export interface SyncPayload {
-  tasks: NexusTask[];
-  wishlist: WishlistItem[];
-  finances: FinanceTransaction[];
-  studyWork: StudyWorkItem[];
-}
-
-export async function executeBidirectionalSync(
-  client: SupabaseClient,
-  payload: SyncPayload
-): Promise<SyncPayload> {
-  const { data: { user }, error: authError } = await client.auth.getUser();
-  if (authError || !user) throw new Error('NEXUS cloud sync requires Supabase Auth');
-  const { data: member, error: membershipError } = await client.from('nexus_members')
-    .select('user_id').eq('user_id', user.id).maybeSingle();
-  if (membershipError || !member) throw new Error('NEXUS cloud sync requires authorized membership');
-  // 1. Sync Tasks: Upsert local tasks
-  if (payload.tasks.length > 0) {
-    const taskRows = payload.tasks.map((task) => ({
-      id: task.id,
-      title: task.title,
-      notes: task.notes,
-      completed: task.completed,
-      bracket_color: task.bracketColor,
-      category: task.category,
-      room: task.room,
-      assignee: task.assignee,
-      date: task.date,
-      is_overdue: task.isOverdue,
-      is_regular: task.isRegular,
-      regular_period: task.regularPeriod,
-      is_hub: task.isHub,
-      subtask_count: task.subtaskCount,
-      price: task.price,
-      link: task.link,
-      tags: task.tags,
-      order: task.order,
-      updated_at: new Date().toISOString(),
-    }));
-    await client.from('nexus_tasks').upsert(taskRows, { onConflict: 'id' });
-  }
-
-  // Fetch all tasks from Supabase
-  const { data: remoteTasks } = await client
-    .from('nexus_tasks')
-    .select('*')
-    .order('order', { ascending: true });
-
-  const mappedTasks: NexusTask[] = remoteTasks && remoteTasks.length > 0
-    ? remoteTasks.map((row: any) => ({
-        id: row.id,
-        title: row.title,
-        notes: row.notes,
-        completed: Boolean(row.completed),
-        bracketColor: row.bracket_color,
-        category: row.category,
-        room: row.room,
-        assignee: row.assignee,
-        date: row.date,
-        isOverdue: Boolean(row.is_overdue),
-        isRegular: Boolean(row.is_regular),
-        regularPeriod: row.regular_period,
-        isHub: Boolean(row.is_hub),
-        subtaskCount: row.subtask_count,
-        price: row.price ? Number(row.price) : undefined,
-        link: row.link,
-        tags: row.tags,
-        createdAt: row.created_at,
-        order: row.order || 0,
-      }))
-    : payload.tasks;
-
-  // 2. Sync Wishlist
-  if (payload.wishlist.length > 0) {
-    const wishlistRows = payload.wishlist.map((w) => ({
-      id: w.id,
-      title: w.title,
-      category: w.category,
-      estimated_price: w.estimatedPrice,
-      link: w.link,
-      notes: w.notes,
-      egor_vote: w.egorVote,
-      anya_vote: w.anyaVote,
-      status: w.status,
-      added_by: w.addedBy,
-    }));
-    await client.from('nexus_wishlist').upsert(wishlistRows, { onConflict: 'id' });
-  }
-
-  const { data: remoteWishlist } = await client
-    .from('nexus_wishlist')
-    .select('*')
-    .order('created_at', { ascending: false });
-
-  const mappedWishlist: WishlistItem[] = remoteWishlist && remoteWishlist.length > 0
-    ? remoteWishlist.map((row: any) => ({
-        id: row.id,
-        title: row.title,
-        category: row.category,
-        estimatedPrice: Number(row.estimated_price) || 0,
-        link: row.link,
-        notes: row.notes,
-        egorVote: row.egor_vote,
-        anyaVote: row.anya_vote,
-        status: row.status,
-        addedBy: row.added_by,
-        createdAt: row.created_at,
-      }))
-    : payload.wishlist;
-
-  // 3. Legacy finances: LOCAL ONLY.
-  // nexus_finances is a shared table: neither personal transactions nor
-  // cashback card information should be sent to all couple members.
-  // Keep this value in the return contract until the old store is retired.
-  const mappedFinances: FinanceTransaction[] = payload.finances;
-
-  // 4. Sync Study & Work
-  if (payload.studyWork.length > 0) {
-    const studyRows = payload.studyWork.map((s) => ({
-      id: s.id,
-      space: s.space,
-      user: s.user,
-      title: s.title,
-      description: s.description,
-      course_or_project: s.courseOrProject,
-      status: s.status,
-      priority: s.priority,
-      deadline: s.deadline,
-      timezone_note: s.timezoneNote,
-      tags: s.tags,
-    }));
-    await client.from('nexus_study_work').upsert(studyRows, { onConflict: 'id' });
-  }
-
-  const { data: remoteStudy } = await client
-    .from('nexus_study_work')
-    .select('*')
-    .order('created_at', { ascending: false });
-
-  const mappedStudy: StudyWorkItem[] = remoteStudy && remoteStudy.length > 0
-    ? remoteStudy.map((row: any) => ({
-        id: row.id,
-        space: row.space,
-        user: row.user,
-        title: row.title,
-        description: row.description || '',
-        courseOrProject: row.course_or_project || '',
-        status: row.status,
-        priority: row.priority,
-        deadline: row.deadline || '',
-        timezoneNote: row.timezone_note,
-        tags: row.tags || [],
-      }))
-    : payload.studyWork;
-
-  return {
-    tasks: mappedTasks,
-    wishlist: mappedWishlist,
-    finances: mappedFinances,
-    studyWork: mappedStudy,
-  };
+// Bind each request to the session that opened the workspace. A pending action
+// from that workspace cannot pick up another user's token after account switch.
+export function clientForAccessToken(accessToken: string) {
+  if (!supabaseOrigin || !publishableKey) throw new Error('Supabase не настроен');
+  return createClient(supabaseOrigin, publishableKey, { accessToken: async () => accessToken });
 }

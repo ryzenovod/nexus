@@ -25,41 +25,30 @@ describe('NEXUS public build security contract', () => {
   it('keeps partially initialized databases safe and skips absent legacy tables', () => {
     const migration = read('supabase/security_migration.sql').toLowerCase();
     expect(migration).toContain("to_regclass(format('public.%i', t)) is null");
-    expect(migration).toContain('revoke all on public.nexus_members from public, anon, authenticated;');
+    expect(migration).toContain("array['nexus_members'");
     expect(migration).toContain('revoke all on public.%i from public, anon, authenticated');
     expect(migration).toContain('create policy nexus_members_self_read');
     expect(migration).not.toMatch(/using\s*\(\s*true\s*\)/);
   });
 
-  it('requires authorized members for shared cloud sync', () => {
-    const source = read('src/services/supabaseClient.ts');
-    expect(source).toContain('authorizedClient');
-    expect(source).toContain('client.auth.getUser()');
-    expect(source).toContain("from('nexus_members')");
-    expect(source).not.toMatch(/Authorization:[^\n]+anonKey/);
+  it('keeps expense ownership and visibility immutable and closes legacy cloud tables', () => {
+    const migration = read('supabase/security_migration.sql');
+    expect(read('supabase/schema.sql')).toContain(migration);
+    expect(migration).toContain("'nexus_finances','nexus_study_work','nexus_sync'");
+    expect(migration).not.toContain("scope = 'shared' or paid_by");
+    expect(migration).toContain("scope = 'shared' and pair_id in (select p.pair_id from public.nexus_savings_pair_members p)");
+    expect(migration).toContain('nexus_expense_assign_pair');
+    expect(migration).toContain('grant insert (id, scope, spent_on, amount_kopeks, category, description)');
+    expect(migration).toContain('grant update (spent_on, amount_kopeks, category, description)');
   });
 
-  it('never sends personal finance records or cashback cards into shared couple sync', () => {
-    const client = read('src/services/supabaseClient.ts');
+  it('does not send legacy app state or bank ledger rows to cloud tables', () => {
     const store = read('src/store/useNexusStore.ts');
-    expect(client).not.toContain("from('nexus_finances')");
-    expect(client).toContain('ALLOWED_SHARED_STATE_KEYS');
-    expect(client).toContain('shared_state: safeState');
-    expect(client).not.toContain('shared_state: sharedState');
-    const pushStart = store.indexOf('pushCloudState: async () => {');
-    const pushEnd = store.indexOf('saveSupabaseToLocalEnv:', pushStart);
-    expect(pushStart).toBeGreaterThan(0);
-    expect(pushEnd).toBeGreaterThan(pushStart);
-    const sharedPush = store.slice(pushStart, pushEnd);
-    expect(sharedPush).not.toContain('transactions,');
-    expect(sharedPush).not.toContain('transactions:');
-    expect(sharedPush).not.toContain('cashbackCards,');
-    expect(sharedPush).not.toContain('cashbackCards:');
-    expect(store).not.toContain('transactions: ss.transactions || state.transactions');
-    expect(store).not.toContain('cashbackCards: ss.cashbackCards || state.cashbackCards');
-    for (const name of ['supabase/schema.sql', 'supabase/security_migration.sql']) {
-      expect(read(name)).toContain("if t = 'nexus_finances' then");
-    }
+    const client = read('src/services/supabaseClient.ts');
+    expect(store).not.toContain('pendingTickTickCompletions:');
+    expect(store).not.toContain('supabaseClient');
+    expect(client).not.toContain('nexus_sync');
+    expect(read('src/finance/storage.ts')).not.toContain('supabase');
   });
 
   it('requires explicit CSV recovery and archives the original encrypted payload', () => {

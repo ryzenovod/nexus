@@ -29,7 +29,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { money } from '@/finance/ledger';
-import { getPrivateFinanceSnapshot, subscribePrivateFinance } from '@/finance/privateOverview';
+import { useLocalFinance } from '@/components/settings/AccountWorkspace';
 
 interface ShadcnOverviewProps {
   tasks: NexusTask[];
@@ -57,6 +57,7 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
   onNavigateTab,
 }) => {
   const { gcalEvents, budget, utilityBills, addTask, updateBudgetBalance, updateBudgetContributions } = useNexusStore();
+  const { overview: { subscribePrivateFinance, getPrivateFinanceSnapshot } } = useLocalFinance();
   const privateFinance = useSyncExternalStore(subscribePrivateFinance, getPrivateFinanceSnapshot);
   const [selectedRoom, setSelectedRoom] = useState<string>('Все');
   const [taskSearch, setTaskSearch] = useState<string>('');

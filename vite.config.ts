@@ -23,6 +23,7 @@ export default defineConfig({
     {
       name: 'nexus-local-readonly-feed',
       configureServer(server) {
+        if (server.config.mode === 'nexus-test') return;
         server.middlewares.use((req, res, next) => {
           const pathname = new URL(req.url || '/', 'http://127.0.0.1').pathname;
           if (!pathname.startsWith('/api/')) return next();

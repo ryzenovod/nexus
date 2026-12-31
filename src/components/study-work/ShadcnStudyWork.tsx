@@ -108,7 +108,8 @@ const MASTER_COLUMNS: MasterColumn[] = [
   },
 ];
 
-export const ShadcnStudyWork: React.FC = () => {
+export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area }) => {
+  const columns = area ? MASTER_COLUMNS.filter(column => (column.id === 'work-projects') === (area === 'work')) : MASTER_COLUMNS;
   const {
     studyWorkItems,
     addStudyWorkItem,
@@ -351,11 +352,11 @@ export const ShadcnStudyWork: React.FC = () => {
             </div>
             <div>
               <h2 className="text-2xl font-semibold tracking-tight text-white">
-                Учеба, Магистратура & «Я-Профессионал»
+                {area === 'work' ? 'Рабочие задачи' : area === 'study' ? 'Учебные задачи' : 'Учёба и проекты'}
               </h2>
-              <p className="text-xs text-zinc-400 mt-0.5">
+              {!area && <p className="text-xs text-zinc-400 mt-0.5">
                 НИУ ВШЭ (Егор), РУДН (Аня) и лидерство ДФО ⇄ ЦФО
-              </p>
+              </p>}
             </div>
           </div>
 
@@ -389,7 +390,7 @@ export const ShadcnStudyWork: React.FC = () => {
               )}
             </button>
 
-            <button
+            {area !== 'work' && <button
               type="button"
               onClick={() => { setActiveTab('brs'); soundEffects.playClick(); }}
               className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border-0 ${
@@ -400,7 +401,7 @@ export const ShadcnStudyWork: React.FC = () => {
             >
               <Sparkles className="h-3.5 w-3.5 text-amber-400" />
               <span>БРС & Оценки</span>
-            </button>
+            </button>}
           </div>
         </div>
 
@@ -462,7 +463,7 @@ export const ShadcnStudyWork: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setQuickAddSpaceId(MASTER_COLUMNS[0].id);
+                  setQuickAddSpaceId(columns[0].id);
                   setQuickAddTitle('');
                   setQuickAddDeadline('');
                 }}
@@ -478,8 +479,10 @@ export const ShadcnStudyWork: React.FC = () => {
 
       {/* ── 2. TAB 1: 4 MASTER KANBAN COLUMNS (Zero Hard Borders) ── */}
       {activeTab === 'kanban' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {MASTER_COLUMNS.map((col) => {
+        <div className={area === 'work' ? 'grid max-w-xl gap-4' : area === 'study'
+          ? 'grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3'
+          : 'grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4'}>
+          {columns.map((col) => {
             const Icon = col.icon;
             const isAdding = quickAddSpaceId === col.id;
 

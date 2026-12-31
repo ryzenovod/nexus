@@ -1,3 +1,4 @@
+import { isTBank } from './archivedBank';
 // Local-only finance ledger: never include these rows in the Supabase-synced Zustand store.
 export type Flow = 'EXPENSE'|'INCOME'|'INTERNAL_TRANSFER'|'JOINT_SETTLEMENT'|'REFUND'|'REVIEW_REQUIRED';
 export type Contour = 'ЛИЧНЫЙ'|'СОВМЕСТНЫЙ'|'НЕ РАСПРЕДЕЛЕНО';
@@ -212,16 +213,20 @@ export interface SourceCoverage {
   first: string | null;
   last: string | null;
   imported: boolean;
+  archived?: boolean;
 }
 
-export function bankCoverage(rows:BankRow[]):SourceCoverage[]{
+export function bankCoverage(rows:BankRow[], owner = 'egor'):SourceCoverage[]{
   const observed=sources(rows);
   const claimed=new Set<string>();
   const expected=expectedBanks.map(entry=>{
-    const matches=observed.filter(s=>entry.aliases.some(name=>name.toLocaleLowerCase('ru')===s.bank.toLocaleLowerCase('ru')));
+    const tbank = entry.label === 'Т-Банк';
+    const archived = tbank && owner === 'egor';
+    const matches=observed.filter(s=>tbank ? isTBank(s.bank) : entry.aliases.some(name=>name.toLocaleLowerCase('ru')===s.bank.toLocaleLowerCase('ru')));
     for(const item of matches)claimed.add(item.bank);
     return {
       bank:entry.label,
+      ...(archived ? { archived: true } : {}),
       count:matches.reduce((total,item)=>total+item.count,0),
       first:matches.length?matches.map(item=>item.first).sort()[0]:null,
       last:matches.length?matches.map(item=>item.last).sort().at(-1)!:null,
@@ -229,7 +234,7 @@ export function bankCoverage(rows:BankRow[]):SourceCoverage[]{
     };
   });
   return [
-    ...expected,
+    ...expected.filter(item => !item.archived || item.imported),
     ...observed.filter(item=>!claimed.has(item.bank))
       .map(item=>({bank:item.bank,count:item.count,first:item.first,last:item.last,imported:true})),
   ];
