@@ -1,3 +1,4 @@
+import { useAccount } from '@/components/settings/AccountWorkspace';
 import { openExternalUrl } from '@/lib/safeExternalUrl';
 import React, { useState, useMemo } from 'react';
 import { 
@@ -89,7 +90,7 @@ const MASTER_COLUMNS: MasterColumn[] = [
     acceptedSpaces: ['yaprofi-dfo', 'yaprofi-cfo', 'yaprofi'],
     title: 'Я-Профессионал',
     subtitle: 'Федеральная олимпиада · ДФО ⇄ ЦФО',
-    user: 'together',
+    user: 'anya',
     accentGlow: 'bg-amber-500',
     accentText: 'text-amber-400',
     badgeBg: 'bg-amber-500/10 text-amber-400',
@@ -109,7 +110,17 @@ const MASTER_COLUMNS: MasterColumn[] = [
 ];
 
 export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area }) => {
-  const columns = area ? MASTER_COLUMNS.filter(column => (column.id === 'work-projects') === (area === 'work')) : MASTER_COLUMNS;
+  const account = useAccount();
+  const role = account?.user.app_metadata.nexus;
+  const owner = role === 'egor' || role === 'anya' ? role : null;
+  const section = area ?? (account ? 'study' : undefined);
+  const columns = MASTER_COLUMNS.filter(column => {
+    const work = column.id === 'work-projects';
+    if (section && work !== (section === 'work')) return false;
+    return !account || work || column.user === owner;
+  });
+  const university = owner === 'egor' ? 'hse' : owner === 'anya' ? 'rudn' : null;
+  const showGrades = section !== 'work' && (!account || university !== null);
   const {
     studyWorkItems,
     addStudyWorkItem,
@@ -155,7 +166,9 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
   const [quickAddDeadline, setQuickAddDeadline] = useState('');
 
   // BRS Sub-tab selection: RUDN (Anya) vs HSE (Egor) only
-  const [brsActiveSubTab, setBrsActiveSubTab] = useState<'rudn' | 'hse'>('rudn');
+  const [offlineUniversity, setBrsActiveSubTab] = useState<'rudn' | 'hse'>('rudn');
+
+  const brsActiveSubTab = account ? university : offlineUniversity;
 
   // Sheet Drawer (Card Detail Editor) state
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -176,7 +189,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
     setSelectedItem(item);
     setEditTitle(item.title);
     setEditCourseOrProject(item.courseOrProject || '');
-    setEditSpace(item.space);
+    setEditSpace(columns.find(col => col.acceptedSpaces.includes(item.space))?.id ?? columns[0].id);
     setEditUser(item.user);
     setEditPriority(item.priority);
     setEditDeadline(item.deadline || '');
@@ -197,7 +210,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
       title: editTitle.trim() || selectedItem.title,
       courseOrProject: editCourseOrProject.trim() || undefined,
       space: editSpace,
-      user: editUser,
+      user: owner ?? editUser,
       priority: editPriority,
       deadline: editDeadline || undefined,
       timezoneNote: editTimezoneNote.trim() || undefined,
@@ -243,7 +256,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
     if (!quickAddTitle.trim()) return;
     addStudyWorkItem({
       space: col.id,
-      user: col.user,
+      user: owner ?? col.user,
       title: quickAddTitle.trim(),
       deadline: quickAddDeadline || undefined,
       status: 'in_progress',
@@ -341,87 +354,47 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
       }));
   };
 
+  const TitleIcon = section === 'work' ? Briefcase : GraduationCap;
+  const modes = [
+    { id: 'kanban', label: 'Доска', icon: CheckSquare },
+    { id: 'pomodoro', label: 'Таймер', icon: Clock },
+    { id: 'brs', label: 'Оценки', icon: Sparkles },
+  ] as const;
+
   return (
-    <div className="flex-1 flex flex-col space-y-8 max-w-[1400px] mx-auto w-full pb-12">
-      {/* ── 1. OPEN AIRY HEADER (No Outer Box, Pure Linear Aesthetics) ── */}
-      <div className="space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="rounded-2xl bg-indigo-500/10 ring-1 ring-indigo-400/20 p-3 shrink-0 flex items-center justify-center">
-              <GraduationCap className="h-6 w-6 text-indigo-400" />
-            </div>
-            <div>
-              <h2 className="text-2xl font-semibold tracking-tight text-white">
-                {area === 'work' ? 'Рабочие задачи' : area === 'study' ? 'Учебные задачи' : 'Учёба и проекты'}
-              </h2>
-              {!area && <p className="text-xs text-zinc-400 mt-0.5">
-                НИУ ВШЭ (Егор), РУДН (Аня) и лидерство ДФО ⇄ ЦФО
-              </p>}
-            </div>
-          </div>
-
-          {/* Floating Mode Switcher Capsule (Exactly 3 Tabs) */}
-          <div className="rounded-full bg-white/[0.04] p-1 flex items-center gap-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
-            <button
-              type="button"
-              onClick={() => { setActiveTab('kanban'); soundEffects.playClick(); }}
-              className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all cursor-pointer border-0 ${
-                activeTab === 'kanban'
-                  ? 'bg-white text-zinc-950 font-semibold shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              Канбан дел
+    <div className="mx-auto w-full min-w-0 max-w-[1400px] space-y-5 pb-12">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 min-[360px]:gap-2.5 text-lg min-[360px]:text-xl sm:text-2xl font-semibold tracking-tight text-white">
+          <TitleIcon className="hidden min-[360px]:block size-6 text-indigo-400" />
+          {section === 'work' ? 'Рабочие задачи' : section === 'study' ? 'Учебные задачи' : 'Учёба и проекты'}
+        </h2>
+        {account && <a className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white/[0.05] px-3 text-sm text-zinc-200 hover:bg-white/10"
+          href={section === 'work' ? '#study-tasks' : '#work-tasks'}>
+          {section === 'work' ? <><GraduationCap size={16} />Учёба</> : <><Briefcase size={16} />Работа</>}
+        </a>}
+      </div>
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className={`grid ${showGrades ? 'grid-cols-3' : 'grid-cols-2'} rounded-full bg-white/[0.05] p-1 md:w-[26rem] md:shrink-0`}>
+          {modes.filter(mode => mode.id !== 'brs' || showGrades).map(({ id, label, icon: Icon }) => (
+            <button type="button" key={id} aria-pressed={activeTab === id}
+              onClick={() => { setActiveTab(id); soundEffects.playClick(); }}
+              className={`flex min-h-10 items-center justify-center gap-1.5 rounded-full text-sm font-medium transition-colors ${activeTab === id
+                ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'}`}>
+              <Icon className="hidden min-[360px]:block size-4" />
+              {label}
+              {id === 'pomodoro' && pomodoroIsRunning && <span className="size-1.5 rounded-full bg-amber-400" />}
             </button>
-
-            <button
-              type="button"
-              onClick={() => { setActiveTab('pomodoro'); soundEffects.playClick(); }}
-              className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border-0 ${
-                activeTab === 'pomodoro'
-                  ? 'bg-white text-zinc-950 font-semibold shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Clock className="h-3.5 w-3.5" />
-              <span>Фокус-таймер</span>
-              {pomodoroIsRunning && (
-                <span className="h-2 w-2 rounded-full bg-amber-400 animate-ping ml-0.5" />
-              )}
-            </button>
-
-            {area !== 'work' && <button
-              type="button"
-              onClick={() => { setActiveTab('brs'); soundEffects.playClick(); }}
-              className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 border-0 ${
-                activeTab === 'brs'
-                  ? 'bg-white text-zinc-950 font-semibold shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-              <span>БРС & Оценки</span>
-            </button>}
-          </div>
+          ))}
         </div>
-
-        {/* Search, Assignee filter & Add action in one clean line */}
-        {activeTab === 'kanban' && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
-            <div className="flex items-center gap-3 flex-wrap flex-1">
-              {/* Search Input Capsule */}
-              <div className="relative w-full sm:w-72">
-                <Search className="absolute left-3.5 top-2.5 h-3.5 w-3.5 text-zinc-400" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Поиск по задачам, курсам и тегам..."
-                  className="w-full pl-9 pr-4 py-2 text-sm bg-white/[0.04] text-zinc-200 placeholder:text-zinc-500 rounded-full border-0 outline-none focus:ring-1 focus:ring-white/20 transition-all"
-                />
-              </div>
-
-              {/* Assignee Filter Pills */}
+        {activeTab === 'kanban' && columns.length > 0 && (
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <label className="relative w-full md:w-64">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-zinc-400" />
+              <input type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Поиск по задачам" aria-label="Поиск по задачам"
+                className="h-11 w-full rounded-full bg-white/[0.04] pl-10 pr-4 text-sm text-zinc-200 placeholder:text-zinc-500 outline-none focus:ring-1 focus:ring-white/20" />
+            </label>
+            {!account && (
               <div className="flex items-center rounded-full bg-white/[0.04] p-1">
                 <button
                   type="button"
@@ -457,31 +430,14 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
                   Аня
                 </button>
               </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setQuickAddSpaceId(columns[0].id);
-                  setQuickAddTitle('');
-                  setQuickAddDeadline('');
-                }}
-                className="rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-xs font-medium text-white px-4 py-2 transition-all flex items-center gap-1.5 cursor-pointer border-0"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Новое направление</span>
-              </button>
-            </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* ── 2. TAB 1: 4 MASTER KANBAN COLUMNS (Zero Hard Borders) ── */}
       {activeTab === 'kanban' && (
-        <div className={area === 'work' ? 'grid max-w-xl gap-4' : area === 'study'
-          ? 'grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3'
-          : 'grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4'}>
+        <div className={`grid grid-cols-1 gap-4 ${columns.length > 1 ? 'md:grid-cols-2' : ''} ${columns.length > 2 ? 'xl:grid-cols-4' : ''}`}>
+          {!columns.length && <p className="text-sm text-zinc-400">Учебные направления для этого профиля пока не настроены.</p>}
           {columns.map((col) => {
             const Icon = col.icon;
             const isAdding = quickAddSpaceId === col.id;
@@ -502,7 +458,11 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
 
             // Merged & filtered items
             const columnItems = [...localItems, ...tickTickItems].filter((item) => {
-              if (selectedUserFilter !== 'all') {
+              if (account) {
+                if (item.user !== 'together' && item.user !== owner) return false;
+                if (item.space === 'projects-anya' && owner !== 'anya') return false;
+                if (item.space === 'work-egor' && owner !== 'egor') return false;
+              } else if (selectedUserFilter !== 'all') {
                 if (item.user !== selectedUserFilter && item.user !== 'together') return false;
               }
               if (searchQuery.trim()) {
@@ -521,7 +481,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
             return (
               <div
                 key={col.id}
-                className="rounded-[26px] bg-white/[0.02] p-4 flex flex-col gap-3 min-h-[440px] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] border-0"
+                className="rounded-[26px] bg-white/[0.02] p-4 flex flex-col gap-3 min-w-0 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] border-0"
               >
                 {/* Column Header: Soft icon, name, counter, plus button */}
                 <div className="flex items-center justify-between pb-2 gap-2">
@@ -534,21 +494,22 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
                         <InlineText
                           value={customColumnMeta?.[col.id]?.title || col.title}
                           onChange={(val) => updateColumnMeta(col.id, { title: val })}
-                          className="font-semibold text-[15px] text-white leading-tight whitespace-nowrap"
+                          showIcon={false}
+                          className="font-semibold text-base text-white leading-tight [overflow-wrap:anywhere]"
                         />
                       </div>
-                      <div className="text-[11px] text-zinc-400 mt-0.5 truncate">
+                      <div className="text-[11px] text-zinc-400 mt-0.5">
                         <InlineText
                           value={customColumnMeta?.[col.id]?.subtitle || col.subtitle}
                           onChange={(val) => updateColumnMeta(col.id, { subtitle: val })}
-                          className="text-[11px] text-zinc-400 truncate"
+                          className="text-[11px] text-zinc-400 [overflow-wrap:anywhere]" showIcon={false}
                         />
                       </div>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-xs tabular-nums text-zinc-400 font-medium">
+                    <span hidden={columnItems.length === 0} className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-xs tabular-nums text-zinc-400 font-medium">
                       {completedCount}/{columnItems.length}
                     </span>
 
@@ -561,7 +522,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
                         setQuickAddDeadline('');
                         soundEffects.playClick();
                       }}
-                      className="rounded-full w-7 h-7 bg-white/[0.05] hover:bg-white/[0.12] text-zinc-300 hover:text-white flex items-center justify-center transition-all border-0 cursor-pointer"
+                      className="rounded-full size-10 bg-white/[0.05] hover:bg-white/[0.12] text-zinc-300 hover:text-white flex items-center justify-center transition-all border-0 cursor-pointer"
                       title="Быстро добавить задачу в эту колонку"
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -581,14 +542,14 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
                         if (e.key === 'Enter') handleQuickAddSubmit(col);
                         if (e.key === 'Escape') setQuickAddSpaceId(null);
                       }}
-                      className="w-full h-8 text-xs bg-white/[0.06] text-zinc-100 placeholder:text-zinc-500 rounded-full px-3 border-0 outline-none focus:ring-1 focus:ring-sky-500/50"
+                      className="w-full h-10 text-sm bg-white/[0.06] text-zinc-100 placeholder:text-zinc-500 rounded-full px-3 border-0 outline-none focus:ring-1 focus:ring-sky-500/50"
                     />
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <input
                         type="date"
                         value={quickAddDeadline}
                         onChange={(e) => setQuickAddDeadline(e.target.value)}
-                        className="h-7 text-[11px] bg-white/[0.06] text-zinc-300 rounded-full border-0 px-3 w-36 outline-none"
+                        className="h-10 text-sm bg-white/[0.06] text-zinc-300 rounded-full border-0 px-3 w-full sm:w-40 outline-none"
                       />
                       <div className="flex items-center gap-1.5">
                         <button
@@ -614,8 +575,8 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
                 {/* Cards List in Column (Linear style, ZERO border-l-4) */}
                 <div className="flex-1 space-y-2.5 overflow-y-auto pr-0.5 [scrollbar-width:thin]">
                   {columnItems.length === 0 ? (
-                    <div className="py-12 flex flex-col items-center justify-center text-center p-4">
-                      <p className="text-xs text-zinc-500 font-medium mb-3">Нет активных задач</p>
+                    <div className="py-4 flex flex-col items-center justify-center text-center">
+                      {!isAdding && <p className="text-sm text-zinc-400 mb-3">{searchQuery.trim() ? 'Ничего не найдено' : 'Нет активных задач'}</p>}
                       {!isAdding && (
                         <button
                           type="button"
@@ -625,7 +586,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
                             setQuickAddDeadline('');
                             soundEffects.playClick();
                           }}
-                          className="px-4 py-2 rounded-full bg-white/[0.04] hover:bg-white/[0.08] text-xs font-medium text-zinc-300 hover:text-white transition-all flex items-center gap-1.5 cursor-pointer border-0"
+                          className="min-h-11 px-4 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.1] text-sm font-medium text-zinc-200 hover:text-white transition-all flex items-center gap-1.5 cursor-pointer border-0"
                         >
                           <Plus className="h-3.5 w-3.5 text-zinc-400" />
                           <span>Добавить задачу</span>
@@ -683,7 +644,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
                                     }`} 
                                     title={it.priority === 'high' ? 'Высокий приоритет' : it.priority === 'medium' ? 'Средний приоритет' : 'Обычный'}
                                   />
-                                  <span className={`text-[14px] font-medium leading-snug break-words ${
+                                  <span className={`text-[14px] font-medium leading-snug [overflow-wrap:anywhere] ${
                                     isDone ? 'line-through text-zinc-500' : 'text-zinc-100'
                                   }`}>
                                     {it.title}
@@ -724,7 +685,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
 
                           {/* Clean Footer (ZERO border-t, pure layout) */}
                           <div className="flex items-center justify-between pt-1 text-[11px] text-zinc-400">
-                            <div className="flex items-center gap-1.5 flex-wrap">
+                            <div className="flex min-w-0 items-center gap-1.5 flex-wrap [overflow-wrap:anywhere]">
                               {/* Subtasks progress pill */}
                               {subtasksTotal > 0 && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.04] text-[10px] text-zinc-300 tabular-nums">
@@ -758,10 +719,11 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
                               )}
                             </div>
 
-                            {/* Assignee Badge */}
-                            <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider rounded-full bg-white/[0.04] px-2 py-0.5">
-                              {it.user === 'egor' ? 'ЕГОР' : it.user === 'anya' ? 'АНЯ' : 'ПАРА'}
-                            </span>
+                            {!account && (
+                              <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider rounded-full bg-white/[0.04] px-2 py-0.5">
+                                {it.user === 'egor' ? 'ЕГОР' : it.user === 'anya' ? 'АНЯ' : 'ПАРА'}
+                              </span>
+                            )}
                           </div>
                         </div>
                       );
@@ -793,50 +755,50 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
 
       {/* ── 3. TAB 2: POMODORO FOCUS TIMER (.nexus-surface) ── */}
       {activeTab === 'pomodoro' && (
-        <div className="nexus-surface p-10 flex flex-col items-center justify-center space-y-8 text-center max-w-2xl mx-auto w-full">
+        <div className="rounded-3xl bg-white/[0.025] p-4 sm:p-10 flex flex-col items-center justify-center space-y-8 text-center max-w-2xl mx-auto w-full">
           <div>
             <h3 className="text-xl font-semibold text-white">
-              Фокус-таймер учебы и проектов
+              Фокус-таймер
             </h3>
-            <p className="text-xs text-zinc-400 mt-1">
-              Глубокая концентрация по технике Pomodoro · +50 XP за каждую завершенную сессию
+            <p className="text-sm text-zinc-400 mt-1">
+              25 минут работы, затем перерыв
             </p>
           </div>
 
           {/* Mode pills */}
-          <div className="flex items-center gap-2 bg-white/[0.04] p-1.5 rounded-full">
+          <div className="grid grid-cols-3 w-full gap-1 bg-white/[0.04] p-1 rounded-2xl">
             <button
               type="button"
               onClick={() => { setPomodoroMode('work'); soundEffects.playClick(); }}
-              className={`px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer border-0 ${
+              className={`px-1 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer border-0 ${
                 pomodoroMode === 'work'
                   ? 'bg-white text-zinc-950 shadow-xs'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              Фокус (25 мин)
+              Фокус<br />25 мин
             </button>
             <button
               type="button"
               onClick={() => { setPomodoroMode('shortBreak'); soundEffects.playClick(); }}
-              className={`px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer border-0 ${
+              className={`px-1 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer border-0 ${
                 pomodoroMode === 'shortBreak'
                   ? 'bg-white text-zinc-950 shadow-xs'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              Короткий отдых (5 мин)
+              Перерыв<br />5 мин
             </button>
             <button
               type="button"
               onClick={() => { setPomodoroMode('longBreak'); soundEffects.playClick(); }}
-              className={`px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer border-0 ${
+              className={`px-1 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer border-0 ${
                 pomodoroMode === 'longBreak'
                   ? 'bg-white text-zinc-950 shadow-xs'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              Длинный отдых (15 мин)
+              Отдых<br />15 мин
             </button>
           </div>
 
@@ -892,19 +854,15 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
       )}
 
       {/* ── 4. TAB 3: BRS & CALCULATORS (.nexus-surface, Only RUDN and HSE) ── */}
-      {activeTab === 'brs' && (
-        <div className="nexus-surface p-7 sm:p-8 space-y-6">
+      {showGrades && activeTab === 'brs' && (
+        <div className="space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
             <div>
               <h3 className="text-xl font-semibold tracking-tight text-white">
-                Калькуляторы оценивания: РУДН (БРС) & НИУ ВШЭ (10 баллов)
+                {brsActiveSubTab === 'hse' ? 'НИУ ВШЭ · 10 баллов' : 'РУДН · 100 баллов'}
               </h3>
-              <p className="text-xs text-zinc-400 mt-1">
-                Интерактивный расчет оценок в реальном времени · Данные автоматически сохраняются в облаке
-              </p>
             </div>
-
-            {/* Exactly 2 Clean Sub-tabs: RUDN and HSE */}
+            {!account && (
             <div className="flex items-center gap-1.5 bg-white/[0.04] p-1 rounded-full">
               <button
                 type="button"
@@ -929,14 +887,15 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
                 НИУ ВШЭ (10 баллов · Егор)
               </button>
             </div>
+            )}
           </div>
 
           {/* 4.1. RUDN 100-Point BRS System (Anya) */}
           {brsActiveSubTab === 'rudn' && (
             <div className="space-y-4 pt-2">
-              <div className="p-4 rounded-2xl bg-purple-500/10 text-purple-200 text-xs flex items-center justify-between">
-                <span>📚 <b>Шкала ECTS РУДН</b>: 95–100 (A, 5+), 86–94 (B, 5), 69–85 (C, 4), 61–68 (D, 3+), 51–60 (E, 3)</span>
-                <span className="tabular-nums font-medium">Макс: 60 + 20 + 20 = 100</span>
+              <div className="p-4 rounded-2xl bg-purple-500/10 text-purple-200 text-sm leading-relaxed grid gap-2">
+                <span>95–100 (A, 5+), 86–94 (B, 5), 69–85 (C, 4), 61–68 (D, 3+), 51–60 (E, 3)</span>
+                <span className="tabular-nums font-medium">Текущий контроль · 60 баллов<br />Рубежный контроль · 20 баллов<br />Экзамен · 20 баллов</span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -968,7 +927,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
                       key={subj.id}
                       className="p-5 rounded-2xl bg-white/[0.025] space-y-4"
                     >
-                      <div className="flex justify-between items-start gap-2">
+                      <div className="flex flex-wrap justify-between items-start gap-2">
                         <div>
                           <InlineText
                             value={subj.subjectName}
@@ -1081,9 +1040,9 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
           {/* 4.2. HSE 10-Point Cumulative System (Egor) */}
           {brsActiveSubTab === 'hse' && (
             <div className="space-y-4 pt-2">
-              <div className="p-4 rounded-2xl bg-sky-500/10 text-sky-200 text-xs flex items-center justify-between">
-                <span>🎓 <b>Формула НИУ ВШЭ</b>: О_итог = Округление(Σ(О_компонент × Вес)). Оценка от 1 до 10 (8-10 Отлично, 6-7 Хорошо)</span>
-                <span className="tabular-nums font-medium">Шкала: 10 баллов</span>
+              <div className="p-4 rounded-2xl bg-sky-500/10 text-sky-200 text-sm leading-relaxed grid gap-2">
+                <span>Итоговая оценка — сумма баллов за каждую работу с учётом её веса. Результат округляется до целого.</span>
+                <span className="tabular-nums font-medium">8–10 · отлично　 6–7 · хорошо</span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -1097,7 +1056,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
                       key={calc.id}
                       className="p-5 rounded-2xl bg-white/[0.025] space-y-4"
                     >
-                      <div className="flex justify-between items-start gap-2">
+                      <div className="flex flex-wrap justify-between items-start gap-2">
                         <div>
                           <InlineText
                             value={calc.courseName}
@@ -1119,7 +1078,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
                       <div className="space-y-3.5 text-xs">
                         {calc.components.map((comp) => (
                           <div key={comp.id} className="space-y-1">
-                            <div className="flex justify-between items-center text-zinc-300">
+                            <div className="flex flex-wrap gap-y-2 justify-between items-center text-zinc-300">
                               <span className="truncate pr-2">{comp.name}</span>
                               <div className="flex items-center gap-2 shrink-0">
                                 {/* Editable Weight */}
@@ -1186,7 +1145,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
           <SheetHeader className="text-left space-y-1">
             <div className="flex items-center gap-2">
               <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-white/[0.04] text-zinc-300">
-                Карточка воркспейса
+                {section === 'work' ? 'Работа' : 'Учёба'}
               </span>
               {selectedItem?.isTickTick && (
                 <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-400">
@@ -1195,10 +1154,10 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
               )}
             </div>
             <SheetTitle className="text-base font-semibold text-zinc-100">
-              Детали учебного / рабочего дела
+              Детали задачи
             </SheetTitle>
             <SheetDescription className="text-xs text-zinc-400">
-              Название, предмет/проект, дедлайн, часовой пояс и чек-лист
+              Срок, подзадачи и материалы
             </SheetDescription>
           </SheetHeader>
 
@@ -1221,20 +1180,20 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
               <Input
                 value={editCourseOrProject}
                 onChange={(e) => setEditCourseOrProject(e.target.value)}
-                placeholder="Например: Распределенные системы, Управление продуктом, Nexus Web"
+                placeholder="Название курса или проекта"
                 className="bg-white/[0.04] text-zinc-100 text-xs border-0 rounded-full h-9 focus-visible:ring-1 focus-visible:ring-sky-500"
               />
             </div>
 
             {/* Column Direction Space */}
             <div className="space-y-1.5">
-              <label className="text-zinc-300 font-medium">Направление (колонка)</label>
+              <label className="text-zinc-300 font-medium">Направление</label>
               <Select value={editSpace} onValueChange={setEditSpace}>
                 <SelectTrigger className="bg-white/[0.04] text-zinc-100 text-xs border-0 rounded-full h-9">
                   <SelectValue placeholder="Выберите направление" />
                 </SelectTrigger>
                 <SelectContent className="bg-[#0D101A] border-white/[0.08] text-zinc-100 text-xs rounded-2xl">
-                  {MASTER_COLUMNS.map((s) => (
+                  {columns.map((s) => (
                     <SelectItem key={s.id} value={s.id}>
                       {s.title}
                     </SelectItem>
@@ -1244,8 +1203,8 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
             </div>
 
             {/* Assignee & Priority */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="grid gap-3">
+              {!account && <div className="space-y-1.5">
                 <label className="text-zinc-300 font-medium">Ответственный</label>
                 <Select value={editUser} onValueChange={(val: any) => setEditUser(val)}>
                   <SelectTrigger className="bg-white/[0.04] text-zinc-100 text-xs border-0 rounded-full h-9">
@@ -1257,7 +1216,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
                     <SelectItem value="together">Вместе (Пара)</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
+              </div>}
 
               <div className="space-y-1.5">
                 <label className="text-zinc-300 font-medium">Приоритет</label>
@@ -1275,7 +1234,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
             </div>
 
             {/* Deadline & Timezone Coordination */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label className="text-zinc-300 font-medium">Дедлайн</label>
                 <Input
@@ -1287,11 +1246,11 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-zinc-300 font-medium">Таймзона / Координация</label>
+                <label className="text-zinc-300 font-medium">Часовой пояс</label>
                 <Input
                   value={editTimezoneNote}
                   onChange={(e) => setEditTimezoneNote(e.target.value)}
-                  placeholder="напр. +7ч ДФО / МСК"
+                  placeholder="Например, МСК +3"
                   className="bg-white/[0.04] text-zinc-100 text-xs border-0 rounded-full h-9 focus-visible:ring-1 focus-visible:ring-sky-500"
                 />
               </div>
@@ -1302,7 +1261,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
               <div className="flex items-center justify-between">
                 <label className="text-zinc-300 font-medium flex items-center gap-1.5">
                   <CheckSquare className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>Чек-лист сдачи / подзадач</span>
+                  <span>Подзадачи</span>
                 </label>
                 <span className="text-[11px] text-zinc-400 tabular-nums">
                   {selectedItem?.subtasks?.filter((s) => s.completed).length || 0} / {selectedItem?.subtasks?.length || 0}

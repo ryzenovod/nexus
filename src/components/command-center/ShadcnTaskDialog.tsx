@@ -125,7 +125,7 @@ export const ShadcnTaskDialog: React.FC<ShadcnTaskDialogProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-[11px] font-medium text-zinc-400">Исполнитель</label>
                 <div className="flex rounded-xl bg-white/[0.04] p-1 gap-1 mt-1">

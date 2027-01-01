@@ -188,24 +188,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     : [];
 
   const quickNavActions = [
-    { label: 'Перейти: Центр управления (Задачи)', tab: 'command-center' as NexusTab, icon: LayoutDashboard },
-    { label: 'Перейти: Интерактивный План квартиры', tab: 'blueprint' as NexusTab, icon: LayoutDashboard },
-    { label: 'Перейти: Совместные Финансы & ЖКХ', tab: 'finances' as NexusTab, icon: CreditCard },
-    { label: 'Перейти: Вишлист («Берем или нет?»)', tab: 'wishlist' as NexusTab, icon: Gift },
-    { label: 'Перейти: ВШЭ x РУДН x Я-Профи', tab: 'study-work' as NexusTab, icon: GraduationCap },
-    { label: 'Перейти: Радар ЦФО ⇄ ДФО', tab: 'yaprofi-radar' as NexusTab, icon: Sparkles },
-    { label: 'Перейти: Расписание .ics & БРС Калькулятор', tab: 'academic' as NexusTab, icon: GraduationCap },
-    { label: 'Перейти: Свидания: «Что делаем 4 ноября?»', tab: 'date-night' as NexusTab, icon: Gift },
+    { label: 'Обзор', tab: 'command-center' as NexusTab, icon: LayoutDashboard },
+    { label: 'Финансы', tab: 'finances' as NexusTab, icon: CreditCard },
+    { label: 'Дом и покупки', tab: 'wishlist' as NexusTab, icon: Gift },
+    { label: 'Учёба и работа', tab: 'study-work' as NexusTab, icon: GraduationCap },
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4 bg-black/75 backdrop-blur-md">
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-3 sm:pt-20 bg-black/75 backdrop-blur-md">
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: -10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: -10 }}
         transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-        className="w-full max-w-2xl rounded-2xl border border-white/[0.08] bg-[#0D101A]/95 shadow-[0_25px_60px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-2xl overflow-hidden"
+        className="flex max-h-full min-w-0 w-full flex-col max-w-2xl rounded-2xl border border-white/[0.08] bg-[#0D101A]/95 shadow-[0_25px_60px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-2xl overflow-hidden"
       >
         {/* Search Input Bar */}
         <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-3 bg-white/[0.015]">
@@ -220,12 +216,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 handleCreateNLPTask();
               }
             }}
-            placeholder="Введите команду или задачу (напр. Купить герметик завтра #дом @егор 450р)..."
-            className="flex-1 bg-transparent text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none"
+            placeholder="Введите команду или задачу"
+            className="min-w-0 flex-1 bg-transparent text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none"
           />
-          <kbd className="rounded-md bg-white/[0.08] px-1.5 py-0.5 tabular-nums text-[10px] text-zinc-400">
-            ESC
-          </kbd>
+          <button type="button" onClick={onClose} aria-label="Закрыть поиск"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-zinc-300">
+            <X className="size-4" />
+          </button>
         </div>
 
         {/* Content Container */}
@@ -330,30 +327,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 );
               })}
 
-              {/* Toggle Widget Desktop Mode */}
-              <button
-                type="button"
-                onClick={() => {
-                  onToggleWidgetMode();
-                  onClose();
-                }}
-                className="flex w-full items-center justify-between rounded-lg p-2 text-left text-xs text-zinc-300 hover:bg-white/[0.06] hover:text-white transition-colors"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Monitor className="h-4 w-4 text-amber-400" />
-                  <span>Переключить режим виджета (Übersicht / Desktop Mode)</span>
-                </div>
-                <ArrowRight className="h-3.5 w-3.5 text-zinc-500" />
-              </button>
             </div>
           </div>
         </div>
 
         {/* Footer Hints */}
-        <div className="flex items-center justify-between border-t border-white/[0.08] px-4 py-2.5 bg-black/40 text-[11px] text-zinc-500">
+        <div className="hidden sm:flex items-center justify-between border-t border-white/[0.08] px-4 py-2.5 bg-black/40 text-[11px] text-zinc-500">
           <div className="flex items-center gap-3">
             <span>Используйте <strong className="text-zinc-300">#дом</strong>, <strong className="text-zinc-300">#финансы</strong> для категорий</span>
-            <span><strong className="text-zinc-300">@егор</strong>, <strong className="text-zinc-300">@аня</strong> для назначения</span>
           </div>
           <span>Нажмите <strong className="text-zinc-300">Enter</strong> для подтверждения</span>
         </div>

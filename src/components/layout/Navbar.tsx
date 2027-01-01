@@ -38,17 +38,17 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       <header className="sticky top-0 z-40 w-full border-b border-white/10 bg-zinc-950/95 shadow-sm backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-1 px-3 sm:gap-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Button type="button" variant="outline" size="icon" aria-label="Комната NEXUS"
               onClick={onOpenCatRoom} className="shrink-0 border-white/10 bg-zinc-900">
               <Sparkles className="size-5 text-zinc-100" />
             </Button>
             <div className="min-w-0">
               <div className="text-sm font-semibold tracking-tight">NEXUS</div>
-              <div className="hidden text-[11px] text-zinc-400 sm:block">Пространство Егора и Ани</div>
+              <div className="hidden text-[11px] text-zinc-400 sm:block lg:hidden xl:block">Пространство Егора и Ани</div>
             </div>
-            <Badge variant="outline" className="hidden gap-1 border-white/10 text-[11px] font-normal text-zinc-400 lg:inline-flex">
+            <Badge variant="outline" className="hidden gap-1 border-white/10 text-[11px] font-normal text-zinc-400 2xl:inline-flex">
               <ShieldCheck className="size-3" /> Локальный реестр
             </Badge>
           </div>
@@ -66,7 +66,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </TabsList>
           </Tabs>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-0.5 sm:gap-1.5">
             {!account && <Button type="button" size="sm" variant="ghost" className="gap-2 text-zinc-400"
               title="Обновить локальный снимок данных" disabled={isSyncingLive}
               onClick={() => syncWithLivePipeline()}>
@@ -81,8 +81,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             </Button>}
             <Button type="button" variant="ghost" size="icon" onClick={onOpenSearch} aria-label="Поиск" title="Поиск ⌘K"><Search className="size-4" /></Button>
             <Button type="button" variant="ghost" size="icon" onClick={onOpenSettings} aria-label="Настройки" title="Настройки"><Settings2 className="size-4" /></Button>
-            <Button type="button" size="sm" className="ml-1 gap-2 bg-zinc-100 text-zinc-950 hover:bg-white" onClick={onOpenNewTask}>
-              <Plus className="size-4" /> <span className="hidden sm:inline">Новая задача</span>
+            <Button type="button" size="sm" aria-label="Новая задача" className="size-10 sm:h-8 sm:w-auto sm:ml-1 lg:size-10 xl:h-8 xl:w-auto gap-2 bg-zinc-100 text-zinc-950 hover:bg-white" onClick={onOpenNewTask}>
+              <Plus className="size-4" /> <span className="hidden sm:inline lg:hidden xl:inline">Новая задача</span>
             </Button>
           </div>
         </div>

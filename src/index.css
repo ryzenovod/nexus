@@ -197,3 +197,12 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Keep focus on the same scale in mobile Safari, including login and dialogs. */
+@media (max-width: 767px), (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  :root textarea, :root select {
+    font-size: 16px;
+    min-width: 0;
+  }
+}
