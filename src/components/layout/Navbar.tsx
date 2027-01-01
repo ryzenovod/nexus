@@ -60,7 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 return <TabsTrigger key={item.id} value={item.id} className="gap-2 px-3.5 py-2 text-xs lg:text-sm">
                   <Icon className="size-4" />
                   <span>{item.label}</span>
-                  {item.id === 'wishlist' && wishlistCount > 0 && <Badge variant="secondary" className="px-1.5 text-[11px]">{wishlistCount}</Badge>}
+                  {item.id === 'wishlist' && !account && wishlistCount > 0 && <Badge variant="secondary" className="px-1.5 text-[11px]">{wishlistCount}</Badge>}
                 </TabsTrigger>;
               })}
             </TabsList>

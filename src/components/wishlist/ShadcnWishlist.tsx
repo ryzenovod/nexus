@@ -1,5 +1,5 @@
 import { useAccount } from '@/components/settings/AccountWorkspace';
-import { memberOf } from '@/services/member';
+import { AccountWishlist } from './AccountWishlist';
 import { safeExternalUrl } from '@/lib/safeExternalUrl';
 import React, { useState, useMemo } from 'react';
 import { 
@@ -28,19 +28,90 @@ import { useNexusStore } from '@/store/useNexusStore';
 import { soundEffects } from '@/utils/soundEffects';
 
 export const ShadcnWishlist: React.FC = () => {
+  const account = useAccount();
+  const { blueprintPins, updatePinStatus } = useNexusStore();
+  return (
+    <div className="flex-1 flex flex-col space-y-8 max-w-[1400px] mx-auto w-full min-w-0 pb-8">
+      {account ? <AccountWishlist key={account.user.id} account={account} /> : <OfflineWishlist />}
+      {blueprintPins.length > 0 && (
+      <div className="nexus-surface p-6 sm:p-8 space-y-4">
+        <div className="flex items-center justify-between pb-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <Home className="h-5 w-5 text-emerald-400" />
+              <h3 className="text-xl font-semibold tracking-tight text-white">
+                Обустройство и ремонт квартиры (Карта помещений)
+              </h3>
+            </div>
+            <p className="text-xs text-zinc-400 mt-1">
+              Ключевые точки квартиры: Кухня, Ванная, Спальня, Балкон
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+          {blueprintPins.map((pin) => {
+            return (
+              <div
+                key={pin.id}
+                className="p-4 rounded-2xl bg-white/[0.025] hover:bg-white/[0.045] space-y-2.5 transition-all"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-zinc-100">{pin.title}</span>
+                  <span
+                    className={`text-[10px] px-2.5 py-0.5 rounded-full font-medium ${
+                      pin.status === 'solved'
+                        ? 'bg-emerald-500/15 text-emerald-400'
+                        : pin.status === 'in_progress'
+                          ? 'bg-amber-500/15 text-amber-400'
+                          : 'bg-white/[0.06] text-zinc-400'
+                    }`}
+                  >
+                    {pin.status === 'solved' ? 'Готово' : pin.status === 'in_progress' ? 'В процессе' : 'Проблема'}
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-400 line-clamp-2">
+                  {pin.notes || 'Точка обустройства интерьера'}
+                </p>
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-xs text-zinc-500 font-medium">
+                    {pin.room}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = pin.status === 'solved' ? 'problem' : pin.status === 'in_progress' ? 'solved' : 'in_progress';
+                      updatePinStatus(pin.id, next);
+                      try { soundEffects.playClick(); } catch {}
+                    }}
+                    className="rounded-full bg-white/[0.05] hover:bg-white/[0.1] px-2.5 py-1 text-[11px] text-zinc-300 hover:text-white transition-all cursor-pointer border-0"
+                  >
+                    Сменить статус
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      )}
+
+    </div>
+  );
+};
+
+function OfflineWishlist() {
   const { 
     wishlist, 
     addWishlistItem, 
     updateWishlistItem,
     voteWishlist, 
     deleteWishlistItem, 
-    convertWishlistToTask,
-    blueprintPins,
-    updatePinStatus
+    convertWishlistToTask
   } = useNexusStore();
 
-  const account = useAccount();
-  const member = memberOf(account);
+
   const [selectedFilter, setSelectedFilter] = useState<string>('Все');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -56,7 +127,6 @@ export const ShadcnWishlist: React.FC = () => {
 
   // Filter out non-material plans
   const displayWishlist = useMemo(() => {
-    if (account) return wishlist;
     return wishlist.filter((item) => {
       const t = item.title.toLowerCase();
       if (
@@ -71,7 +141,7 @@ export const ShadcnWishlist: React.FC = () => {
       }
       return true;
     });
-  }, [wishlist, account, member]);
+  }, [wishlist]);
 
   // Total sums calculation
   const totalApprovedSum = useMemo(() => {
@@ -91,7 +161,7 @@ export const ShadcnWishlist: React.FC = () => {
   // Floating filter tabs
   const filterTabs = [
     { id: 'Все', label: 'Все', count: displayWishlist.length },
-    ...(!account ? [{ id: 'Одобрено ✨', label: 'Одобрено ✨', count: totalApprovedCount }] : []),
+    { id: 'Одобрено ✨', label: 'Одобрено ✨', count: totalApprovedCount },
     { id: 'Кухня', label: 'Кухня', count: displayWishlist.filter(it => it.category?.toLowerCase().includes('кухн') || it.title.toLowerCase().includes('кухн')).length },
     { id: 'Ванная', label: 'Ванная', count: displayWishlist.filter(it => it.category?.toLowerCase().includes('ванн') || it.title.toLowerCase().includes('ванн')).length },
     { id: 'Комната', label: 'Комната', count: displayWishlist.filter(it => it.category?.toLowerCase().includes('комнат') || it.category?.toLowerCase().includes('спальн') || it.title.toLowerCase().includes('комнат')).length },
@@ -185,7 +255,7 @@ export const ShadcnWishlist: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col space-y-8 max-w-[1400px] mx-auto w-full pb-8">
+    <>
       {/* ── 1. WISHLIST HEADER & SHOWCASE (No Tables, Google/Family Bento Vitrine) ── */}
       <div className="nexus-surface p-4 sm:p-8 space-y-6">
         {/* Header Strip with Metrics and Action */}
@@ -198,17 +268,16 @@ export const ShadcnWishlist: React.FC = () => {
               </h3>
             </div>
             <p className="text-xs text-zinc-400 mt-1">
-              {account ? <>Личный список на этом устройстве. <a className="underline" href="#life-book/together">Планы вдвоём</a></>
-                : 'Если оба проголосовали «За», покупка одобрена парой.'}
+              Если оба проголосовали «За», покупка одобрена парой.
             </p>
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
             {/* Automatic Sum of Approved Purchases */}
-            {!account && <div className="px-3.5 py-1.5 rounded-full bg-emerald-500/10 text-emerald-300 text-xs flex items-center gap-1.5 shadow-xs">
+            <div className="px-3.5 py-1.5 rounded-full bg-emerald-500/10 text-emerald-300 text-xs flex items-center gap-1.5 shadow-xs">
               <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
               <span>Одобрено: <b className="tabular-nums font-semibold">{totalApprovedSum.toLocaleString('ru-RU')} ₽</b> ({totalApprovedCount} шт.)</span>
-            </div>}
+            </div>
 
             <div className="px-3.5 py-1.5 rounded-full bg-white/[0.04] text-zinc-300 text-xs flex items-center gap-1.5">
               <span>Всего: <b className="tabular-nums font-semibold">{totalWishlistSum.toLocaleString('ru-RU')} ₽</b> ({displayWishlist.length} шт.)</span>
@@ -257,7 +326,7 @@ export const ShadcnWishlist: React.FC = () => {
             </div>
           ) : (
             filteredWishlist.map((item) => {
-              const isApproved = !account && item.egorVote === 'yes' && item.anyaVote === 'yes';
+              const isApproved = item.egorVote === 'yes' && item.anyaVote === 'yes';
 
               return (
                 <div
@@ -327,15 +396,7 @@ export const ShadcnWishlist: React.FC = () => {
 
                   {/* Right part: Couple Vote Pills + Actions */}
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    {account && member && (
-                      <button type="button" title="В избранное" aria-label="В избранное"
-                        aria-pressed={(member === 'egor' ? item.egorVote : item.anyaVote) === 'yes'}
-                        className="flex size-10 items-center justify-center rounded-full bg-white/5 text-zinc-400 aria-pressed:text-rose-400"
-                        onClick={() => handleVote(item.id, member, 'yes')}>
-                        <Heart className="size-4" fill={(member === 'egor' ? item.egorVote : item.anyaVote) === 'yes' ? 'currentColor' : 'none'} />
-                      </button>
-                    )}
-                    {!account && <>
+
                     <div className="rounded-full bg-white/[0.04] p-1 flex items-center gap-1">
                       <span className="text-[11px] px-1.5 text-zinc-400 font-medium select-none">Егор</span>
                       <button
@@ -393,7 +454,7 @@ export const ShadcnWishlist: React.FC = () => {
                       </button>
                     </div>
 
-                    </>}
+
                     {/* Quick Actions: В задачи, Pencil, Trash */}
                     <div className="flex items-center gap-1 pl-1">
                       <button
@@ -436,77 +497,13 @@ export const ShadcnWishlist: React.FC = () => {
         </div>
       </div>
 
-      {blueprintPins.length > 0 && (
-      <div className="nexus-surface p-6 sm:p-8 space-y-4">
-        <div className="flex items-center justify-between pb-2">
-          <div>
-            <div className="flex items-center gap-2">
-              <Home className="h-5 w-5 text-emerald-400" />
-              <h3 className="text-xl font-semibold tracking-tight text-white">
-                Обустройство и ремонт квартиры (Карта помещений)
-              </h3>
-            </div>
-            <p className="text-xs text-zinc-400 mt-1">
-              Ключевые точки квартиры: Кухня, Ванная, Спальня, Балкон
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
-          {blueprintPins.map((pin) => {
-            return (
-              <div
-                key={pin.id}
-                className="p-4 rounded-2xl bg-white/[0.025] hover:bg-white/[0.045] space-y-2.5 transition-all"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-zinc-100">{pin.title}</span>
-                  <span 
-                    className={`text-[10px] px-2.5 py-0.5 rounded-full font-medium ${
-                      pin.status === 'solved'
-                        ? 'bg-emerald-500/15 text-emerald-400'
-                        : pin.status === 'in_progress'
-                          ? 'bg-amber-500/15 text-amber-400'
-                          : 'bg-white/[0.06] text-zinc-400'
-                    }`}
-                  >
-                    {pin.status === 'solved' ? 'Готово' : pin.status === 'in_progress' ? 'В процессе' : 'Проблема'}
-                  </span>
-                </div>
-                <p className="text-xs text-zinc-400 line-clamp-2">
-                  {pin.notes || 'Точка обустройства интерьера'}
-                </p>
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-xs text-zinc-500 font-medium">
-                    {pin.room}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = pin.status === 'solved' ? 'problem' : pin.status === 'in_progress' ? 'solved' : 'in_progress';
-                      updatePinStatus(pin.id, next);
-                      try { soundEffects.playClick(); } catch {}
-                    }}
-                    className="rounded-full bg-white/[0.05] hover:bg-white/[0.1] px-2.5 py-1 text-[11px] text-zinc-300 hover:text-white transition-all cursor-pointer border-0"
-                  >
-                    Сменить статус
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      )}
-
       {/* ── ADD WISHLIST DIALOG ── */}
       <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
         <DialogContent className="sm:max-w-md bg-[#0D101A]/95 backdrop-blur-2xl border-white/[0.08] text-zinc-100 rounded-[28px]">
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-white">Добавить покупку в вишлист</DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              {account ? 'Покупка сохранится только в твоём профиле на этом устройстве.' : 'Добавьте идею для совместного голосования пары.'}
+              Добавьте идею для совместного голосования пары.
             </DialogDescription>
           </DialogHeader>
 
@@ -614,6 +611,6 @@ export const ShadcnWishlist: React.FC = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
-};
+}
