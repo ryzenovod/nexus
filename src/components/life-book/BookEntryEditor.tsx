@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { kinds, plusDays, type CalendarProps, type Entry, type Kind } from './calendarData';
 
 type Props = CalendarProps & {
+  planOnly?: boolean;
   initialKind?: 'milestone' | 'plan';
   entry?: Entry; pair: string | null; day: string;
   close: (day?: string) => void;
@@ -18,7 +19,7 @@ const prompts: Partial<Record<Kind, string>> = {
   idea: 'Как проверить идею за один день?',
 };
 
-export function BookEntryEditor({ client, view, pair, day, entry, close, initialKind }: Props) {
+export function BookEntryEditor({ client, view, pair, day, entry, close, initialKind, planOnly }: Props) {
   const journal = view === 'journal';
   const [id] = useState(() => entry?.id ?? crypto.randomUUID());
   const [kind, setKind] = useState<Kind>(entry?.kind ?? initialKind ?? (journal ? 'note' : 'plan'));
@@ -63,8 +64,8 @@ export function BookEntryEditor({ client, view, pair, day, entry, close, initial
         <DialogDescription>{shared ? 'Название, дату и описание увидите вы оба.' : 'Запись видна только тебе.'}</DialogDescription>
       </DialogHeader>
       <form className="grid gap-4 text-sm" onSubmit={submit}>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="grid gap-1.5">Тип записи
+        <div className={planOnly ? "grid grid-cols-1" : "grid grid-cols-1 gap-3 sm:grid-cols-2"}>
+          {!planOnly && <label className="grid gap-1.5">Тип записи
             <select className="h-11 min-w-0 rounded-md border border-input bg-background px-2 text-base" disabled={!!entry || saving}
               value={kind} onChange={event => {
                 const next = event.target.value as Kind;
@@ -75,7 +76,7 @@ export function BookEntryEditor({ client, view, pair, day, entry, close, initial
               {Object.entries(kinds).filter(([key]) => journal !== ['plan','milestone'].includes(key))
                 .map(([value,label]) => <option value={value} key={value}>{label}</option>)}
             </select>
-          </label>
+          </label>}
           <label className="grid min-w-0 gap-1.5">{kind === 'quarter' ? 'Проверить результат' : 'Дата'}
             <Input required type="date" min="1900-01-01" max="9999-12-31" className="h-11 min-w-0 text-base [color-scheme:dark]"
               value={date} onChange={event => setDate(event.target.value)} />

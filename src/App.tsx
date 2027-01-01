@@ -48,9 +48,9 @@ export const App: React.FC = () => {
   const bookRoute = /^#life-book(?:\/([a-z][a-z0-9-]{0,59}))?$/.exec(hash);
   const showBook = Boolean(account && bookRoute);
   const taskArea = hash === '#work-tasks' ? 'work' : hash === '#study-tasks' ? 'study' : undefined;
-  const visibleTab = taskArea ? 'study-work' : activeTab;
+  const visibleTab = hash === '#home' ? 'wishlist' : taskArea ? 'study-work' : activeTab;
   const navigateTab = (tab: DashboardTab) => {
-    if (/^#(?:life-book(?:\/|$)|(?:work|study)-tasks$)/.test(window.location.hash)) {
+    if (/^#(?:home$|life-book(?:\/|$)|(?:work|study)-tasks$)/.test(window.location.hash)) {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
       setHash('');
     }

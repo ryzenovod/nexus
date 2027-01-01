@@ -1,5 +1,5 @@
 import { useAccount } from '@/components/settings/AccountWorkspace';
-import { AccountWishlist } from './AccountWishlist';
+import { Household } from './Household';
 import { safeExternalUrl } from '@/lib/safeExternalUrl';
 import React, { useState, useMemo } from 'react';
 import { 
@@ -32,7 +32,7 @@ export const ShadcnWishlist: React.FC = () => {
   const { blueprintPins, updatePinStatus } = useNexusStore();
   return (
     <div className="flex-1 flex flex-col space-y-8 max-w-[1400px] mx-auto w-full min-w-0 pb-8">
-      {account ? <AccountWishlist key={account.user.id} account={account} /> : <OfflineWishlist />}
+      {account ? <Household key={account.user.id} account={account} /> : <OfflineWishlist />}
       {blueprintPins.length > 0 && (
       <div className="nexus-surface p-6 sm:p-8 space-y-4">
         <div className="flex items-center justify-between pb-2">

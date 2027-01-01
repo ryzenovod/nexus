@@ -1,7 +1,7 @@
 import { useAccount } from '@/components/settings/AccountWorkspace';
 import React from 'react';
 import {
-  BookOpen, CalendarDays, Command, CreditCard, GraduationCap, Heart, Plus,
+  BookOpen, CalendarDays, Command, CreditCard, GraduationCap, House, Plus,
   RefreshCw, Search, Settings2, ShieldCheck, Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -24,7 +24,7 @@ interface NavbarProps {
 const navigation = [
   { id: 'overview', label: 'Обзор', mobile: 'Обзор', icon: CalendarDays },
   { id: 'finances', label: 'Финансы', mobile: 'Финансы', icon: CreditCard },
-  { id: 'wishlist', label: 'Дом и покупки', mobile: 'Дом', icon: Heart },
+  { id: 'wishlist', label: 'Наш дом', mobile: 'Дом', icon: House },
   { id: 'study-work', label: 'Учёба и проекты', mobile: 'Проекты', icon: GraduationCap },
 ] as const;
 

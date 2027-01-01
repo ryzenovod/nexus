@@ -196,7 +196,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const quickNavActions = [
     { label: 'Обзор', tab: 'command-center' as NexusTab, icon: LayoutDashboard },
     { label: 'Финансы', tab: 'finances' as NexusTab, icon: CreditCard },
-    { label: 'Дом и покупки', tab: 'wishlist' as NexusTab, icon: Gift },
+    { label: 'Наш дом и вишлист', tab: 'wishlist' as NexusTab, icon: Gift },
     { label: 'Учёба и работа', tab: 'study-work' as NexusTab, icon: GraduationCap },
   ];
 
