@@ -1,3 +1,4 @@
+import { WorkspaceSync } from './WorkspaceSync';
 import { memberOf } from '@/services/member';
 import { ChoosePassword } from './ChoosePassword';
 import { displayNickname } from '@/services/nickname';
@@ -24,7 +25,16 @@ const FinanceContext = createContext({ ledger: offlineLedger, overview: offlineF
 export const useAccount = () => useContext(AccountContext);
 export const useLocalFinance = () => useContext(FinanceContext);
 
-function MemberWorkspace({ account, children }: { account: Account; children: ReactNode }) {
+function MemberWorkspace({ account, children, signOut }: { account: Account; children: ReactNode; signOut: () => void }) {
+  const member = memberOf(account);
+  const flush = useRef<() => Promise<void>>(async () => {});
+  const [leaving, setLeaving] = useState(false);
+  async function leave() {
+    setLeaving(true);
+    // Keep an offline sign-out possible even if the request stalls.
+    await Promise.race([flush.current(), new Promise(resolve => setTimeout(resolve, 2000))]);
+    signOut();
+  }
   const [resources] = useState(() => {
     const scope = supabaseOrigin + ':' + account.user.id;
     return {
@@ -35,7 +45,14 @@ function MemberWorkspace({ account, children }: { account: Account; children: Re
 
   return <AccountContext.Provider value={account}>
     <NexusStoreContext.Provider value={resources.store}>
-      <FinanceContext.Provider value={resources.finance}>{children}</FinanceContext.Provider>
+      <FinanceContext.Provider value={resources.finance}>
+        <div className="flex flex-wrap items-center justify-end gap-2 border-b border-white/10 bg-zinc-950 px-4 py-1 text-xs text-zinc-300">
+          {member && <WorkspaceSync flush={flush} store={resources.store} client={account.client} userId={account.user.id} member={member} />}
+          <span className="break-all">{displayNickname(account.user.email)}</span>
+          <Button size="sm" variant="ghost" disabled={leaving} onClick={leave}>Выйти</Button>
+        </div>
+        {children}
+      </FinanceContext.Provider>
     </NexusStoreContext.Provider>
   </AccountContext.Provider>;
 }
@@ -115,11 +132,7 @@ export function AccountWorkspace({ children }: { children: ReactNode }) {
     if (account.user.user_metadata.choose_password === true) {
       return <ChoosePassword name={displayNickname(account.user.email)} signOut={signOut} />;
     }
-    return <MemberWorkspace key={account.user.id} account={account}>
-      <div className="flex flex-wrap items-center justify-end gap-2 border-b border-white/10 bg-zinc-950 px-4 py-1 text-xs text-zinc-300">
-        <span className="break-all">{displayNickname(account.user.email)}</span>
-        <Button size="sm" variant="ghost" onClick={signOut}>Выйти</Button>
-      </div>
+    return <MemberWorkspace key={account.user.id} account={account} signOut={signOut}>
       {children}
     </MemberWorkspace>;
   }

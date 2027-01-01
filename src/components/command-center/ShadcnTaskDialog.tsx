@@ -103,7 +103,7 @@ export const ShadcnTaskDialog: React.FC<ShadcnTaskDialogProps> = ({
               {taskToEdit ? 'Редактировать задачу' : 'Новая задача в NEXUS'}
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              Задача останется в твоём профиле на этом устройстве.
+              Задачу видишь только ты.
             </DialogDescription>
           </DialogHeader>
 

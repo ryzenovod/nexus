@@ -1,6 +1,6 @@
 import type { BankRow } from './ledger';
 
-// All banking rows are private to this browser origin. Nothing enters Zustand/Supabase.
+// Plaintext banking rows stay in this browser. Only explicit sealed exports can be backed up.
 const DB_NAME = 'nexus-private-ledger';
 const STORE = 'finance';
 const KEY = 'master-v1';

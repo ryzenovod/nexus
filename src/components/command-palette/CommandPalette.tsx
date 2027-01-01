@@ -256,7 +256,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
               <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-zinc-300">
                 <span className="rounded-md bg-white/[0.06] px-2 py-0.5">
-                  {account ? 'Личное · на устройстве' : parsedNLP.assignee === 'egor' ? 'Егор' : parsedNLP.assignee === 'anya' ? 'Аня' : 'Вместе'}
+                  {account ? 'Личное · мой профиль' : parsedNLP.assignee === 'egor' ? 'Егор' : parsedNLP.assignee === 'anya' ? 'Аня' : 'Вместе'}
                 </span>
                 <span className="rounded-md bg-white/[0.06] px-2 py-0.5">
                   Зона: {parsedNLP.room}

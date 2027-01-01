@@ -80,7 +80,7 @@ export const CatRoomDialog: React.FC<CatRoomDialogProps> = ({
                 </span>
               </div>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Прогресс на этом устройстве
+                Мой прогресс
               </p>
             </div>
           </div>

@@ -58,14 +58,15 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
 }) => {
   const account = useAccount();
   const selectedAssignee = account ? 'all' : filter;
-  const { gcalEvents, budget, utilityBills, addTask, updateBudgetBalance, updateBudgetContributions } = useNexusStore();
+  const { gcalEvents, budget, utilityBills, addTask, updateTask, updateBudgetBalance, updateBudgetContributions } = useNexusStore();
   const { overview: { subscribePrivateFinance, getPrivateFinanceSnapshot } } = useLocalFinance();
   const privateFinance = useSyncExternalStore(subscribePrivateFinance, getPrivateFinanceSnapshot);
   const [selectedRoom, setSelectedRoom] = useState<string>('Все');
   const [taskSearch, setTaskSearch] = useState<string>('');
-  const [activeHubTask, setActiveHubTask] = useState<NexusTask | null>(null);
+  const [hub, setActiveHubTask] = useState<NexusTask | null>(null);
+  const activeHubTask = tasks.find(t => t.id === hub?.id) ?? null;
   const [selectedCalendarEvent, setSelectedCalendarEvent] = useState<any | null>(null);
-  const [hubChecklistState, setHubChecklistState] = useState<Record<string, boolean>>({});
+
 
   // Local ISO date formatter without UTC rollover
   const formatLocalIso = (d: Date) => {
@@ -204,10 +205,13 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
   }, [tasks, selectedAssignee, selectedRoom, taskSearch]);
 
   const handleToggleSubtask = (hubId: string, subId: string) => {
-    const key = `${hubId}_${subId}`;
-    setHubChecklistState(prev => ({ ...prev, [key]: !prev[key] }));
-
-    // Subtask completion is kept locally until an authorized integration is available.
+    const parent = tasks.find(t => t.id === hubId);
+    if (parent?.subtasks?.length) {
+      updateTask(hubId, { subtasks: parent.subtasks.map(sub =>
+        sub.id === subId ? { ...sub, completed: !sub.completed } : sub) });
+    } else {
+      onToggleTask(subId);
+    }
   };
 
   // Safe subtasks for activeHubTask
@@ -217,7 +221,7 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
       return activeHubTask.subtasks.map(it => ({
         id: it.id,
         title: it.title,
-        completed: it.completed || !!hubChecklistState[`${activeHubTask.id}_${it.id}`],
+        completed: it.completed,
       }));
     }
     // If no direct subtasks, find children by parentId
@@ -228,7 +232,7 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
         title: t.title,
         completed: t.completed,
       }));
-  }, [activeHubTask, tasks, hubChecklistState]);
+  }, [activeHubTask, tasks]);
 
   return (
     <div className="flex-1 flex flex-col space-y-7 max-w-[1400px] mx-auto w-full pb-8">
@@ -298,7 +302,7 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
           <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500 rounded-full blur-3xl opacity-20 pointer-events-none transition-opacity group-hover:opacity-35" />
 
           <div className="flex flex-row items-center justify-between pb-3">
-            <span className="text-xs font-medium text-zinc-400">{account ? 'Мой бюджет на устройстве' : 'Совместный бюджет · ручной'}</span>
+            <span className="text-xs font-medium text-zinc-400">{account ? 'Мой ручной бюджет' : 'Совместный бюджет · ручной'}</span>
             <div className="p-2 rounded-full bg-amber-500/10 text-amber-400">
               <CreditCard className="h-4 w-4" />
             </div>
@@ -601,7 +605,7 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
               Задачи
             </h3>
             <p className="text-xs text-zinc-400 mt-1">
-              {account ? 'Только на этом устройстве' : 'Все задачи'}
+              {account ? 'Мои задачи' : 'Все задачи'}
             </p>
           </div>
 
@@ -753,7 +757,7 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
               {activeHubTask?.title}
             </SheetTitle>
             <SheetDescription className="text-xs text-zinc-400">
-              Полный интерактивный чек-лист. Отметки синхронизируются с локальным скриптом и облаком.
+              Отметки сохраняются вместе с задачей.
             </SheetDescription>
           </SheetHeader>
 
@@ -761,8 +765,7 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
           <div className="flex-1 overflow-y-auto space-y-2 mt-4 pr-1 [scrollbar-width:thin]">
             {activeHubSubtasks.length > 0 ? (
               activeHubSubtasks.map((sub, sIdx) => {
-                const subKey = activeHubTask ? `${activeHubTask.id}_${sub.id}` : '';
-                const isChecked = sub.completed || !!hubChecklistState[subKey];
+                const isChecked = sub.completed;
 
                 return (
                   <div

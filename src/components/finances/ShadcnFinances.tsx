@@ -402,7 +402,7 @@ export const ShadcnFinances: React.FC = () => {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-                {account ? 'Личный бюджет на устройстве' : 'Совместный бюджет пары'}
+                {account ? 'Личный бюджет' : 'Совместный бюджет пары'}
               </span>
               <span className="rounded-full bg-white/[0.08] text-zinc-300 text-xs px-2.5 py-0.5">
                 {currentMonth}
@@ -582,7 +582,7 @@ export const ShadcnFinances: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-zinc-400 mt-1">
-              Карты и категории кэшбэка хранятся на этом устройстве.
+              {account ? 'Банки и категории — в личном профиле. Данные карты остаются на устройстве.' : 'Карты и категории кэшбэка хранятся на этом устройстве.'}
             </p>
           </div>
 
@@ -682,7 +682,7 @@ export const ShadcnFinances: React.FC = () => {
                       <div className="text-[8px] uppercase tracking-widest text-white/60">VALID</div>
                       <div className="text-[10px] text-white/90 tabular-nums font-medium">
                         <InlineText
-                          value={card.expiry || '12/28'}
+                          value={card.expiry || '••/••'}
                           onChange={(val) => updateCashbackCard(card.id, { expiry: val })}
                           placeholder="MM/YY"
                           className="text-white/90 tabular-nums font-medium"
@@ -1085,7 +1085,7 @@ export const ShadcnFinances: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-zinc-400 mt-1">
-              Операции на этом устройстве. Нажми на сумму или название, чтобы их изменить.
+              Ручные операции. Нажми на сумму или название, чтобы их изменить.
             </p>
           </div>
 
@@ -1213,7 +1213,7 @@ export const ShadcnFinances: React.FC = () => {
               {editingCardId ? 'Изменить карту' : 'Новая карта'}
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              Сохраняется только на этом устройстве.
+              {account ? 'Только в моём профиле.' : 'Сохраняется только на этом устройстве.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -1423,7 +1423,7 @@ export const ShadcnFinances: React.FC = () => {
               Внести вклад в бюджет: {depositUser === 'egor' ? 'Егор' : 'Аня'}
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              Пополнение ручного бюджета на этом устройстве.
+              Пополнение ручного бюджета.
             </DialogDescription>
           </DialogHeader>
 

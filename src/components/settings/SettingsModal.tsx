@@ -192,9 +192,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* 3. BACKUP & SYSTEM RESET */}
           <div className="rounded-xl border border-white/10 bg-black/30 p-4 space-y-3">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-              Локальные данные профиля
+              {account ? 'Экспорт текущих данных' : 'Локальные данные профиля'}
             </h3>
 
+            {account && <p className="text-xs text-zinc-400">Статус синхронизации и выбор версий — сверху рядом с ником. JSON содержит задачи, проекты, ручной бюджет, операции и старые желания с устройства.</p>}
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
@@ -205,7 +206,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <span>Скачать бэкап (JSON)</span>
               </button>
 
-              <button
+              {!account && <button
                 type="button"
                 onClick={() => {
                   if (confirm('Удалить локальные задачи, покупки, карты и настройки этого профиля? Данные в Supabase останутся.')) {
@@ -217,7 +218,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Сбросить локальные данные</span>
-              </button>
+              </button>}
             </div>
           </div>
         </div>

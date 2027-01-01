@@ -146,7 +146,7 @@ export function AccountWishlist({ account }: { account: Account }) {
       category: 'Покупки', room: 'Все', assignee: member ?? 'together', date: 'inbox',
       price: item.price_kopeks == null ? undefined : item.price_kopeks / 100,
       link: safeExternalUrl(item.link) ?? undefined });
-    setNotice('Задача добавлена на этом устройстве');
+    setNotice('Задача добавлена в личный список');
   }
 
   const pairId = snapshot?.pairId ?? null;

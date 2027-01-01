@@ -1,3 +1,4 @@
+import { LedgerCloudBackup } from './LedgerCloudBackup';
 import { displayNickname } from '@/services/nickname';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ColumnDef, type SortingState, flexRender, getCoreRowModel, getPaginationRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table';
@@ -529,8 +530,24 @@ export const NexusFinanceHub: React.FC = () => {
     </Card>}
     <div className="flex items-start gap-2 rounded-lg border border-white/10 bg-white/[0.035] p-3 text-xs text-zinc-300">
       <LockKeyhole className="mt-0.5 size-4 shrink-0" />
-      <span>Данные хранятся в IndexedDB на этом устройстве, без передачи в Supabase. Это не облачный бэкап: обязательно экспортируй CSV после правок. Старые вручную введённые финансы NEXUS учитываются отдельно.</span>
+      <span>Выписки хранятся в браузере на этом устройстве. Ручной бюджет учитывается отдельно. Сохраняйте копию после правок.</span>
     </div>
+    {account && loaded && <LedgerCloudBackup client={account.client}
+      canUpload={encrypted && !ledgerLocked && storageAvailable && !!ledger.length}
+      canRestore={!encrypted && !ledgerLocked && storageAvailable && !ledger.length}
+      exportCopy={async () => {
+        await ensureSaved();
+        return exportEncryptedLedgerBackup();
+      }}
+      restoreCopy={async text => {
+        if (encrypted || ledgerLocked || !storageAvailable || ledger.length) throw Error('Реестр занят');
+        await ensureSaved();
+        await importEncryptedLedgerBackup(text);
+        setEncrypted(true);
+        setStorageAvailable(false);
+        setLedgerLocked(true);
+        setMessage('Введите пароль от восстановленного реестра.');
+      }} />}
     {loaded && (ledgerLocked ? (
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><LockKeyhole className="size-4" /> Финансовый реестр заблокирован</CardTitle></CardHeader>

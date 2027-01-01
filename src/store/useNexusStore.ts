@@ -50,6 +50,7 @@ import { soundEffects } from '../utils/soundEffects';
 import { telegramBotService } from '../services/telegramBotService';
 
 export interface NexusState {
+  cloudCheckpoint?: import('@/services/workspace').Checkpoint;
   // Tasks
   tasks: NexusTask[];
   gcalEvents: GCalEvent[];
@@ -1900,6 +1901,20 @@ export function createMemberStore(scope: string, member: Member | null) {
   }
   return {
     subscribe: store.subscribe,
+    applyWorkspace: (patch: Partial<NexusState>) => {
+      const current = store.getState();
+      const visible = view(current);
+      // Old local imports can include hidden records. Leave them untouched on
+      // this device when updating only the current member's visible records.
+      for (const key of ['tasks','studyWorkItems','transactions','cashbackCards','hseCalculators','rudnSubjects'] as const) {
+        const updated = patch[key];
+        if (!updated || current[key].length === visible[key].length) continue;
+        const ids = new Set(visible[key].map(item => item.id));
+        const hidden = current[key].filter(item => !ids.has(item.id));
+        Object.assign(patch, { [key]: [...updated, ...hidden] });
+      }
+      store.setState(patch);
+    },
     getState: () => view(store.getState()),
     getInitialState: () => view(store.getInitialState()),
   };
