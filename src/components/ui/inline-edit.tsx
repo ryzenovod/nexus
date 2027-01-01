@@ -62,7 +62,7 @@ export const InlineText: React.FC<InlineTextProps> = ({
 
   if (isEditing && !disabled) {
     return (
-      <span className="inline-block" onClick={(e) => e.stopPropagation()}>
+      <span className="inline-block min-w-0 max-w-full" onClick={(e) => e.stopPropagation()}>
         <input
           ref={inputRef}
           type="text"
@@ -71,7 +71,7 @@ export const InlineText: React.FC<InlineTextProps> = ({
           onChange={(e) => setDraft(e.target.value)}
           onBlur={handleSave}
           onKeyDown={handleKeyDown}
-          className={`bg-white/[0.1] text-white px-2 py-0.5 rounded-lg outline-none ring-1 ring-white/30 font-inherit text-inherit ${inputClassName}`}
+          className={`max-w-full bg-white/[0.1] text-white px-2 py-0.5 rounded-lg outline-none ring-1 ring-white/30 font-inherit text-inherit ${inputClassName}`}
         />
       </span>
     );
@@ -175,7 +175,7 @@ export const InlineNumber: React.FC<InlineNumberProps> = ({
 
   if (isEditing && !disabled) {
     return (
-      <span className="inline-block" onClick={(e) => e.stopPropagation()}>
+      <span className="inline-block min-w-0 max-w-full" onClick={(e) => e.stopPropagation()}>
         <input
           ref={inputRef}
           type="text"
@@ -185,7 +185,7 @@ export const InlineNumber: React.FC<InlineNumberProps> = ({
           onChange={(e) => setDraft(e.target.value)}
           onBlur={handleSave}
           onKeyDown={handleKeyDown}
-          className={`bg-white/[0.1] text-white px-2 py-0.5 rounded-lg outline-none ring-1 ring-white/30 font-inherit text-inherit tabular-nums ${inputClassName}`}
+          className={`max-w-full bg-white/[0.1] text-white px-2 py-0.5 rounded-lg outline-none ring-1 ring-white/30 font-inherit text-inherit tabular-nums ${inputClassName}`}
         />
       </span>
     );

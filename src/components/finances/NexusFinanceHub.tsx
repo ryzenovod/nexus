@@ -171,7 +171,7 @@ export const NexusFinanceHub: React.FC = () => {
   const repeatRecoveryPasswordRef = useRef<HTMLInputElement>(null);
   const recoveryPhraseRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
-  const [message, setMessage] = useState('Импортируй transactions.csv из ~/Documents/NEXUS. Сайт не содержит встроенных выписок.');
+  const [message, setMessage] = useState('Для загрузки выписки выбери CSV с операциями. Данные останутся в этом браузере.');
   const [importPreview, setImportPreview] = useState<{ plan: ImportPlan; fileName: string; originalRows: BankRow[] } | null>(null);
   const [error, setError] = useState('');
   const [contour, setContour] = useState<Contour | 'ВСЕ'>('ВСЕ');
@@ -301,7 +301,10 @@ export const NexusFinanceHub: React.FC = () => {
   const jointStats = useMemo(() => computeStats(ledger.filter(r => r.contour === 'СОВМЕСТНЫЙ')), [ledger]);
   const bankList = useMemo(() => sources(ledger), [ledger]);
   const owner = account ? displayNickname(account.user.email) : 'egor';
-  const coverage = useMemo(() => bankCoverage(ledger, owner), [ledger, owner]);
+  const coverage = useMemo(() => {
+    const banks = bankCoverage(ledger, owner);
+    return account ? banks.filter(bank => bank.imported) : banks;
+  }, [account, ledger, owner]);
   const activeCoverage = coverage.filter(item => !item.archived);
   const quality = useMemo(() => auditLedgerQuality(ledger), [ledger]);
   const transferAudit = useMemo(() => auditInternalTransferPairs(ledger), [ledger]);
@@ -765,10 +768,18 @@ export const NexusFinanceHub: React.FC = () => {
             <p className={muted}>Даты получены только из импортированных операций; наличие строк не подтверждает полноту выписки.</p>
           </div>
           <span className="text-xs text-zinc-400">
-            {activeCoverage.filter(item=>item.imported).length} из {activeCoverage.length} активных источников
+            {account ? `Активных источников · ${activeCoverage.length}` :
+              <>{activeCoverage.filter(item=>item.imported).length} из {activeCoverage.length} активных источников</>}
           </span>
         </div>
-        <Card><CardContent className="p-0">
+        {coverage.length === 0 && <p className="py-4 text-sm text-zinc-400">В этом профиле пока нет загруженных выписок.</p>}
+        <ul className="space-y-2 sm:hidden">
+          {coverage.map(item => <li key={item.bank} className="space-y-1 rounded-xl bg-white/[0.04] p-4 text-sm [overflow-wrap:anywhere]">
+            <p className="font-medium">{item.bank}{item.archived && ' · Архив'}</p>
+            <p className={muted}>{item.imported ? `${item.first} — ${item.last} · операций ${item.count}` : 'Нет загруженных строк'}</p>
+          </li>)}
+        </ul>
+        <Card className={coverage.length ? 'hidden sm:block' : 'hidden'}><CardContent className="p-0">
           <Table className="min-w-[540px] text-sm">
             <TableHeader><TableRow>
               <TableHead>Банк / источник</TableHead>
@@ -788,7 +799,7 @@ export const NexusFinanceHub: React.FC = () => {
             </TableRow>)}</TableBody>
           </Table>
         </CardContent></Card>
-        <p className={muted}>Список ожидаемых источников — контроль загрузки, а не подтверждение наличия счетов или их остатков. Отсутствующие банки не участвуют в сводных суммах.</p>
+        {!account && <p className={muted}>Список ожидаемых источников помогает проверить полноту загрузки выписок.</p>}
       </TabsContent>
 
       <TabsContent value="quality" className="space-y-5">

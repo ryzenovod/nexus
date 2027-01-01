@@ -1,3 +1,4 @@
+import { memberOf, visibleProject } from '@/services/member';
 import { useAccount } from '@/components/settings/AccountWorkspace';
 import { openExternalUrl } from '@/lib/safeExternalUrl';
 import React, { useState, useMemo } from 'react';
@@ -111,8 +112,7 @@ const MASTER_COLUMNS: MasterColumn[] = [
 
 export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area }) => {
   const account = useAccount();
-  const role = account?.user.app_metadata.nexus;
-  const owner = role === 'egor' || role === 'anya' ? role : null;
+  const owner = memberOf(account);
   const section = area ?? (account ? 'study' : undefined);
   const columns = MASTER_COLUMNS.filter(column => {
     const work = column.id === 'work-projects';
@@ -459,9 +459,7 @@ export const ShadcnStudyWork: React.FC<{ area?: 'work' | 'study' }> = ({ area })
             // Merged & filtered items
             const columnItems = [...localItems, ...tickTickItems].filter((item) => {
               if (account) {
-                if (item.user !== 'together' && item.user !== owner) return false;
-                if (item.space === 'projects-anya' && owner !== 'anya') return false;
-                if (item.space === 'work-egor' && owner !== 'egor') return false;
+                if (!visibleProject(owner, item)) return false;
               } else if (selectedUserFilter !== 'all') {
                 if (item.user !== selectedUserFilter && item.user !== 'together') return false;
               }

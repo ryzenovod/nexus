@@ -1,3 +1,5 @@
+import { memberOf } from '@/services/member';
+import { useAccount } from '@/components/settings/AccountWorkspace';
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { 
@@ -17,6 +19,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const account = useAccount();
+  const member = memberOf(account);
   const {
     resetToDefaultData,
     tasks,
@@ -35,10 +39,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   // Export all state to JSON
   const handleExportBackup = () => {
+    const localBudget = { ...budget };
+    if (account && member !== 'egor') {
+      localBudget.egorContribution = 0;
+      delete localBudget.egorNote;
+      delete localBudget.egorTarget;
+    }
+    if (account && member !== 'anya') {
+      localBudget.anyaContribution = 0;
+      delete localBudget.anyaNote;
+      delete localBudget.anyaTarget;
+    }
     const backupData = {
       exportedAt: new Date().toISOString(),
       tasks,
-      budget,
+      budget: localBudget,
       transactions,
       wishlist,
       studyWorkItems,
@@ -117,7 +132,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         initial={{ opacity: 0, scale: 0.95, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 10 }}
-        className="relative w-full max-w-2xl rounded-2xl border border-white/10 bg-[#12141a] p-6 shadow-2xl max-h-[90vh] overflow-y-auto"
+        className="relative w-full min-w-0 max-w-2xl rounded-2xl border border-white/10 bg-[#12141a] p-6 shadow-2xl max-h-[90vh] overflow-y-auto"
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
@@ -177,7 +192,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* 3. BACKUP & SYSTEM RESET */}
           <div className="rounded-xl border border-white/10 bg-black/30 p-4 space-y-3">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-              Резервная копия и управление данными
+              Локальные данные профиля
             </h3>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -193,7 +208,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm('Восстановить исходные данные со всеми задачами из скриншота?')) {
+                  if (confirm('Удалить локальные задачи, покупки, карты и настройки этого профиля? Данные в Supabase останутся.')) {
                     resetToDefaultData();
                     onClose();
                   }
@@ -201,7 +216,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-300 hover:bg-red-500/20 transition-colors"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                <span>Сбросить к задачам из скриншота</span>
+                <span>Сбросить локальные данные</span>
               </button>
             </div>
           </div>

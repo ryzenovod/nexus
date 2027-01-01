@@ -65,22 +65,22 @@ export const CatRoomDialog: React.FC<CatRoomDialogProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg p-0 overflow-hidden bg-[#0B0D16]/95 backdrop-blur-2xl rounded-[32px] ring-1 ring-white/10 shadow-[0_30px_80px_rgba(0,0,0,0.85)] border-0 text-zinc-100">
+      <DialogContent className="sm:max-w-lg p-0 overflow-x-hidden overflow-y-auto bg-[#0B0D16]/95 backdrop-blur-2xl rounded-[32px] ring-1 ring-white/10 shadow-[0_30px_80px_rgba(0,0,0,0.85)] border-0 text-zinc-100">
         <DialogTitle className="sr-only">Комната Котика Нексуса</DialogTitle>
-        <DialogDescription className="sr-only">Маскот пары Егора & Ани</DialogDescription>
+        <DialogDescription className="sr-only">Маскот NEXUS</DialogDescription>
 
         {/* Header Strip: Zero bottom border, clean typography */}
-        <div className="flex items-center justify-between p-5 px-6 border-0 bg-transparent">
+        <div className="flex items-center justify-between gap-2 pl-4 pr-11 pt-5 border-0 bg-transparent">
           <div className="flex items-center gap-3">
             <div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <h3 className="text-base font-semibold text-white tracking-tight">Комната Котика Нексуса</h3>
                 <span className="rounded-full bg-amber-500/10 text-amber-300 ring-1 ring-amber-400/30 text-xs px-2.5 py-0.5 tabular-nums font-medium">
                   Уровень {gamification.level} · {gamification.xp} XP
                 </span>
               </div>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Маскот пары Егора & Ани · уют и совместные достижения
+                Прогресс на этом устройстве
               </p>
             </div>
           </div>
@@ -88,7 +88,7 @@ export const CatRoomDialog: React.FC<CatRoomDialogProps> = ({
           <button
             type="button"
             onClick={() => setSoundMuted(!soundMuted)}
-            className="h-8 w-8 rounded-full bg-white/[0.05] hover:bg-white/[0.1] text-zinc-400 hover:text-white flex items-center justify-center transition-all cursor-pointer border-0"
+            className="size-10 shrink-0 rounded-full bg-white/[0.05] hover:bg-white/[0.1] text-zinc-400 hover:text-white flex items-center justify-center transition-all cursor-pointer border-0"
             title={soundMuted ? 'Включить звук' : 'Выключить звук'}
           >
             {soundMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
@@ -118,9 +118,9 @@ export const CatRoomDialog: React.FC<CatRoomDialogProps> = ({
         </div>
 
         {/* Stats & Actions */}
-        <div className="p-6 pt-3 space-y-4">
+        <div className="p-4 pt-1 space-y-4">
           {/* Treats & Feeding: Seamless capsule WITHOUT crude borders */}
-          <div className="rounded-2xl bg-white/[0.035] p-4 flex items-center justify-between shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] border-0">
+          <div className="rounded-2xl bg-white/[0.035] p-4 flex flex-wrap items-center justify-between gap-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] border-0">
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-full bg-amber-500/10 text-amber-400 shrink-0">
                 <Fish className="h-4 w-4" />
@@ -151,7 +151,7 @@ export const CatRoomDialog: React.FC<CatRoomDialogProps> = ({
             <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">
               Гардероб Котика
             </span>
-            <div className="grid grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {cosmetics.map((item) => {
                 const Icon = item.icon;
                 const isEquipped = gamification.equippedCosmetic === item.id;

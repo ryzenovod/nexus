@@ -1,3 +1,4 @@
+import { visibleProject, type Member } from '@/services/member';
 import { createContext, useContext } from 'react';
 import { createStore, useStore } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -303,7 +304,7 @@ function migrateOfflineStorage() {
   } catch {}
 }
 
-export const createNexusStore = (accountScope?: string) => createStore<NexusState>()(
+export const createNexusStore = (accountScope?: string, member: Member | null = null) => createStore<NexusState>()(
   persist(
     (set, get) => ({
       // Initial state
@@ -379,6 +380,7 @@ export const createNexusStore = (accountScope?: string) => createStore<NexusStat
       addTask: (taskData) => {
         const newTask: NexusTask = {
           ...taskData,
+          assignee: member ?? taskData.assignee,
           id: `task-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
           createdAt: new Date().toISOString(),
           order: get().tasks.length,
@@ -818,6 +820,7 @@ export const createNexusStore = (accountScope?: string) => createStore<NexusStat
       addWishlistItem: (itemData) => {
         const newItem: WishlistItem = {
           ...itemData,
+          addedBy: member ?? itemData.addedBy,
           id: `wish-${Date.now()}`,
           egorVote: null,
           anyaVote: null,
@@ -836,6 +839,7 @@ export const createNexusStore = (accountScope?: string) => createStore<NexusStat
       },
 
       voteWishlist: (id, user, vote) => {
+        if (accountScope && user !== member) return;
         const item = get().wishlist.find((w) => w.id === id);
         if (!item) return;
 
@@ -843,6 +847,12 @@ export const createNexusStore = (accountScope?: string) => createStore<NexusStat
         const updatedAnyaVote = user === 'anya' ? vote : item.anyaVote;
 
         let status: 'pending' | 'approved' | 'rejected' = item.status;
+
+        // Signed-in wishlists are local. A favourite is not a joint vote.
+        if (accountScope) {
+          get().updateWishlistItem(id, member === 'anya' ? { anyaVote: vote } : { egorVote: vote });
+          return;
+        }
 
         // Auto approve when both vote YES
         if (updatedEgorVote === 'yes' && updatedAnyaVote === 'yes') {
@@ -910,12 +920,12 @@ export const createNexusStore = (accountScope?: string) => createStore<NexusStat
         const newTask: NexusTask = {
           id: `task-from-wish-${Date.now()}`,
           title: `Купить: ${item.title.replace('?', '')}`,
-          notes: item.notes || `Одобрено в вишлисте. Бюджет: ${item.estimatedPrice} ₽`,
+          notes: item.notes || `Из вишлиста · ${item.estimatedPrice} ₽`,
           completed: false,
           bracketColor: 'active',
           category: 'Покупки',
           room: 'Кухня',
-          assignee: 'together',
+          assignee: member ?? 'together',
           date: 'inbox',
           price: item.estimatedPrice,
           link: item.link,
@@ -1131,7 +1141,7 @@ export const createNexusStore = (accountScope?: string) => createStore<NexusStat
           bankName: cardData.bankName,
           bankColor: cardData.bankColor || '#3b82f6',
           user: cardData.user || 'joint',
-          activeMonth: cardData.activeMonth || 'Ноябрь 2026',
+          activeMonth: cardData.activeMonth || new Date().toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }),
           categories: cardData.categories || [],
           claimed: cardData.claimed !== undefined ? cardData.claimed : true,
           claimDeadline: cardData.claimDeadline || 'Выбран',
@@ -1669,6 +1679,10 @@ export const createNexusStore = (accountScope?: string) => createStore<NexusStat
         if (!state.deletedTaskIds) state.deletedTaskIds = [];
         if (!state.customStudySpaces) state.customStudySpaces = [];
 
+        // The legacy offline seed cleanup matches titles and amounts. Account
+        // stores start empty, so applying it here would discard real entries.
+        if (accountScope) return;
+
         // Ensure custom column meta has up-to-date defaults
         if (!state.customColumnMeta) {
           state.customColumnMeta = {
@@ -1862,7 +1876,36 @@ export const createNexusStore = (accountScope?: string) => createStore<NexusStat
   )
 );
 
-export const NexusStoreContext = createContext<ReturnType<typeof createNexusStore> | null>(null);
+// The store is already keyed by account UUID. Project legacy records for all
+// consumers, including search, totals and exports, without rewriting stored data.
+export function createMemberStore(scope: string, member: Member | null) {
+  const store = createNexusStore(scope, member);
+  const snapshots = new WeakMap<NexusState, NexusState>();
+  function view(state: NexusState) {
+    const cached = snapshots.get(state);
+    if (cached) return cached;
+    const visible: NexusState = {
+      ...state,
+      tasks: state.tasks.filter(t => t.assignee === member || t.assignee === 'together' || t.assignee === 'all'),
+      studyWorkItems: state.studyWorkItems.filter(item => visibleProject(member, item)),
+      wishlist: state.wishlist.filter(w => w.addedBy === member || w.addedBy === 'together')
+        .map(w => ({ ...w, egorVote: member === 'egor' ? w.egorVote : null, anyaVote: member === 'anya' ? w.anyaVote : null })),
+      transactions: state.transactions.filter(tx => tx.paidBy === member || tx.paidBy === 'joint'),
+      cashbackCards: state.cashbackCards.filter(c => c.user === member || c.user === 'joint'),
+      hseCalculators: member === 'egor' ? state.hseCalculators : [],
+      rudnSubjects: member === 'anya' ? state.rudnSubjects : [],
+    };
+    snapshots.set(state, visible);
+    return visible;
+  }
+  return {
+    subscribe: store.subscribe,
+    getState: () => view(store.getState()),
+    getInitialState: () => view(store.getInitialState()),
+  };
+}
+
+export const NexusStoreContext = createContext<ReturnType<typeof createMemberStore> | null>(null);
 let offlineStore: ReturnType<typeof createNexusStore> | undefined;
 const selectState = (state: NexusState) => state;
 

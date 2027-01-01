@@ -1,3 +1,5 @@
+import { memberOf } from '@/services/member';
+import { useAccount } from '@/components/settings/AccountWorkspace';
 import React, { useState, useEffect } from 'react';
 import { 
   Dialog, 
@@ -30,6 +32,8 @@ export const ShadcnTaskDialog: React.FC<ShadcnTaskDialogProps> = ({
   onUpdate,
   onDelete,
 }) => {
+  const account = useAccount();
+  const member = memberOf(account);
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [date, setDate] = useState('inbox');
@@ -67,7 +71,7 @@ export const ShadcnTaskDialog: React.FC<ShadcnTaskDialogProps> = ({
         title: title.trim(),
         notes: notes.trim(),
         date,
-        assignee,
+        assignee: member ?? assignee,
         room,
         category,
         bracketColor,
@@ -80,7 +84,7 @@ export const ShadcnTaskDialog: React.FC<ShadcnTaskDialogProps> = ({
         bracketColor,
         category,
         room,
-        assignee,
+        assignee: member ?? assignee,
         date,
         isOverdue: false,
         isRegular: false,
@@ -99,7 +103,7 @@ export const ShadcnTaskDialog: React.FC<ShadcnTaskDialogProps> = ({
               {taskToEdit ? 'Редактировать задачу' : 'Новая задача в NEXUS'}
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              Задача сохранится локально и будет отправлена в очередь синхронизации.
+              Задача останется в твоём профиле на этом устройстве.
             </DialogDescription>
           </DialogHeader>
 
@@ -125,33 +129,34 @@ export const ShadcnTaskDialog: React.FC<ShadcnTaskDialogProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-medium text-zinc-400">Исполнитель</label>
-                <div className="flex rounded-xl bg-white/[0.04] p-1 gap-1 mt-1">
-                  {(['together', 'egor', 'anya'] as const).map((a) => (
-                    <button
-                      key={a}
-                      type="button"
-                      onClick={() => setAssignee(a)}
-                      className={`flex-1 py-1 text-xs rounded-lg transition-all ${
-                        assignee === a
-                          ? 'bg-white/10 font-medium text-white shadow-sm'
-                          : 'text-zinc-400 hover:text-zinc-200'
-                      }`}
-                    >
-                      {a === 'together' ? 'Вместе' : a === 'egor' ? 'Егор' : 'Аня'}
-                    </button>
-                  ))}
+            <div className={account ? 'grid gap-3' : 'grid grid-cols-1 sm:grid-cols-2 gap-3'}>
+              {!account && (
+                <div>
+                  <label className="text-[11px] font-medium text-zinc-400">Исполнитель</label>
+                  <div className="flex rounded-xl bg-white/[0.04] p-1 gap-1 mt-1">
+                    {(['together', 'egor', 'anya'] as const).map((a) => (
+                      <button
+                        key={a}
+                        type="button"
+                        onClick={() => setAssignee(a)}
+                        className={`flex-1 py-1 text-xs rounded-lg transition-all ${
+                          assignee === a
+                            ? 'bg-white/10 font-medium text-white shadow-sm'
+                            : 'text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        {a === 'together' ? 'Вместе' : a === 'egor' ? 'Егор' : 'Аня'}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-
+              )}
               <div>
-                <label className="text-[11px] font-medium text-zinc-400">Дата (ГГГГ-ММ-ДД)</label>
+                <label className="text-[11px] font-medium text-zinc-400">Дата</label>
                 <Input
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  placeholder="2026-11-02 или inbox"
+                  type="date"
+                  value={date === 'inbox' ? '' : date}
+                  onChange={(e) => setDate(e.target.value || 'inbox')}
                   className="mt-1 tabular-nums text-xs bg-white/[0.04] border-white/[0.08] text-white placeholder-zinc-500 focus-visible:ring-1 focus-visible:ring-white/20 rounded-xl"
                 />
               </div>

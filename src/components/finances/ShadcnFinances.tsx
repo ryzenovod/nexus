@@ -1,6 +1,6 @@
 import { archivedCard } from '@/finance/archivedBank';
 import { useAccount } from '@/components/settings/AccountWorkspace';
-import { displayNickname } from '@/services/nickname';
+import { memberOf } from '@/services/member';
 import { openExternalUrl } from '@/lib/safeExternalUrl';
 import React, { useState, useMemo } from 'react';
 import { 
@@ -31,7 +31,6 @@ import {
   DialogFooter 
 } from '@/components/ui/dialog';
 import { useNexusStore } from '@/store/useNexusStore';
-import { initialCashbackCards } from '@/data/nexusInitialData';
 import { CashbackCard, CardGradientPreset } from '@/types/nexus';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 
@@ -69,7 +68,7 @@ export const CARD_GRADIENT_PRESETS: Record<CardGradientPreset, {
   badgeBg: string;
 }> = {
   emerald: {
-    name: 'Изумруд (Сбер)',
+    name: 'Изумруд',
     gradient: 'bg-[radial-gradient(circle_at_top_left,#10b981_0%,#047857_45%,#062c22_100%)]',
     glowColor: 'rgba(16, 185, 129, 0.4)',
     chipVariant: 'gold',
@@ -85,7 +84,7 @@ export const CARD_GRADIENT_PRESETS: Record<CardGradientPreset, {
     badgeBg: 'bg-zinc-800',
   },
   violet: {
-    name: 'Фиолетовый (WB Банк)',
+    name: 'Фиолетовый',
     gradient: 'bg-[radial-gradient(circle_at_top_left,#a855f7_0%,#6b21a8_50%,#2e1065_100%)]',
     glowColor: 'rgba(217, 70, 239, 0.4)',
     chipVariant: 'gold',
@@ -93,7 +92,7 @@ export const CARD_GRADIENT_PRESETS: Record<CardGradientPreset, {
     badgeBg: 'bg-purple-600',
   },
   ruby: {
-    name: 'Рубин (Альфа-Банк)',
+    name: 'Рубин',
     gradient: 'bg-[radial-gradient(circle_at_top_left,#ef4444_0%,#991b1b_50%,#450a0a_100%)]',
     glowColor: 'rgba(244, 63, 94, 0.4)',
     chipVariant: 'gold',
@@ -101,7 +100,7 @@ export const CARD_GRADIENT_PRESETS: Record<CardGradientPreset, {
     badgeBg: 'bg-rose-600',
   },
   sapphire: {
-    name: 'Сапфир (Газпромбанк)',
+    name: 'Сапфир',
     gradient: 'bg-[radial-gradient(circle_at_top_left,#3b82f6_0%,#1d4ed8_50%,#172554_100%)]',
     glowColor: 'rgba(59, 130, 246, 0.45)',
     chipVariant: 'gold',
@@ -109,7 +108,7 @@ export const CARD_GRADIENT_PRESETS: Record<CardGradientPreset, {
     badgeBg: 'bg-blue-600',
   },
   amber: {
-    name: 'Янтарь / Золото',
+    name: 'Янтарь',
     gradient: 'bg-[radial-gradient(circle_at_top_left,#f59e0b_0%,#b45309_50%,#451a03_100%)]',
     glowColor: 'rgba(245, 158, 11, 0.45)',
     chipVariant: 'gold',
@@ -133,8 +132,7 @@ const getCardTheme = (card: CashbackCard) => {
 };
 
 const getCardHolder = (card: CashbackCard): string => {
-  if (card.user === 'anya' || card.id === 'cb-sber') return 'ANYA';
-  return 'EGOR';
+  return card.user === 'anya' ? 'ANYA' : card.user === 'egor' ? 'EGOR' : 'ВМЕСТЕ';
 };
 
 const getCardDigits = (card: CashbackCard): string => {
@@ -149,7 +147,7 @@ const getCardTag = (card: CashbackCard): string => {
   if (card.specialFeature && !card.specialFeature.toLowerCase().includes('общий счет') && !card.specialFeature.toLowerCase().includes('совместный счет')) {
     return card.specialFeature;
   }
-  const ownerLabel = card.user === 'anya' ? 'Аня' : 'Егор';
+  const ownerLabel = card.user === 'anya' ? 'Аня' : card.user === 'egor' ? 'Егор' : 'Общая';
   return `${ownerLabel} · ${card.bankName}`;
 };
 
@@ -192,7 +190,7 @@ export const ShadcnFinances: React.FC = () => {
     tasks
   } = useNexusStore();
 
-  const [activeCardId, setActiveCardId] = useState<string>('cb-sber');
+  const [activeCardId, setActiveCardId] = useState('');
   const [cashbackDepositAmount, setCashbackDepositAmount] = useState('');
   const [customCategoryName, setCustomCategoryName] = useState('');
   const [customCategoryPercent, setCustomCategoryPercent] = useState('5');
@@ -202,7 +200,10 @@ export const ShadcnFinances: React.FC = () => {
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false);
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const [cardFormBankName, setCardFormBankName] = useState('');
-  const profile = displayNickname(useAccount()?.user.email) === 'anya' ? 'anya' : 'egor';
+  const account = useAccount();
+  const member = memberOf(account);
+  const profile = member ?? (account ? 'joint' : 'egor');
+  const currentMonth = new Date().toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
   const [cardFormUser, setCardFormUser] = useState<'egor' | 'anya' | 'joint'>(profile);
   const [cardFormPreset, setCardFormPreset] = useState<CardGradientPreset>('sapphire');
   const [cardFormDigits, setCardFormDigits] = useState('');
@@ -222,8 +223,7 @@ export const ShadcnFinances: React.FC = () => {
   const anyaProgress = anyaTarget > 0 ? Math.min(100, Math.round((budget.anyaContribution / anyaTarget) * 100)) : 0;
 
   const activeCards = cashbackCards.filter(card => card.id !== 'cb-placeholder' && !archivedCard(card));
-  const cardsList: CashbackCard[] = activeCards.length ? activeCards : [{ ...initialCashbackCards[0], user: profile }];
-  const currentCard = cardsList.find(c => c.id === activeCardId) || cardsList[0] || initialCashbackCards[0];
+  const currentCard = activeCards.find(c => c.id === activeCardId) ?? activeCards[0];
 
   const dueBillsAmount = useMemo(() => {
     return (utilityBills || [])
@@ -281,7 +281,7 @@ export const ShadcnFinances: React.FC = () => {
   const handleOpenEditCard = (card: CashbackCard) => {
     setEditingCardId(card.id);
     setCardFormBankName(card.bankName);
-    setCardFormUser(card.user || 'egor');
+    setCardFormUser(card.user || profile);
     setCardFormPreset(card.gradientPreset || 'sapphire');
     setCardFormDigits(card.digits ? card.digits.replace(/\D/g, '').slice(-4) : '');
     setCardFormSpecial(card.specialFeature || '');
@@ -297,8 +297,8 @@ export const ShadcnFinances: React.FC = () => {
     }
 
     const digitsClean = cardFormDigits.replace(/\D/g, '').slice(-4) || '0000';
-    const holder = cardFormUser === 'anya' ? 'ANYA' : 'EGOR';
-    const userLabel = cardFormUser === 'anya' ? 'Аня' : 'Егор';
+    const holder = cardFormUser === 'anya' ? 'ANYA' : cardFormUser === 'egor' ? 'EGOR' : 'ВМЕСТЕ';
+    const userLabel = cardFormUser === 'anya' ? 'Аня' : cardFormUser === 'egor' ? 'Егор' : 'Общая';
     const special = cardFormSpecial.trim() || `${userLabel} · ${cardFormBankName.trim()}`;
 
     if (editingCardId) {
@@ -330,14 +330,10 @@ export const ShadcnFinances: React.FC = () => {
   };
 
   const handleDeleteCard = (cardId: string) => {
-    if (cardsList.length <= 1) {
-      alert('Нельзя удалить последнюю оставшуюся карту!');
-      return;
-    }
     if (confirm('Вы уверены, что хотите удалить эту банковскую карту?')) {
       deleteCashbackCard(cardId);
       if (activeCardId === cardId) {
-        const remaining = cardsList.filter(c => c.id !== cardId);
+        const remaining = activeCards.filter(c => c.id !== cardId);
         if (remaining.length > 0) setActiveCardId(remaining[0].id);
       }
     }
@@ -392,8 +388,8 @@ export const ShadcnFinances: React.FC = () => {
       amount: val,
       type: 'expense',
       category: 'Быт',
-      paidBy: 'joint',
-      splitRatio: '50/50',
+      paidBy: member ?? 'joint',
+      splitRatio: member === 'anya' ? 'anya_100' : member === 'egor' ? 'egor_100' : '50/50',
       date: new Date().toISOString().slice(0, 10),
     });
   };
@@ -404,12 +400,12 @@ export const ShadcnFinances: React.FC = () => {
       <div className="nexus-surface p-7 sm:p-8">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-                Совместный бюджет пары
+                {account ? 'Личный бюджет на устройстве' : 'Совместный бюджет пары'}
               </span>
               <span className="rounded-full bg-white/[0.08] text-zinc-300 text-xs px-2.5 py-0.5">
-                Ноябрь 2026
+                {currentMonth}
               </span>
             </div>
             <div className="text-4xl sm:text-5xl font-semibold tracking-tight text-white tabular-nums mt-2 flex flex-wrap items-baseline gap-2">
@@ -431,14 +427,14 @@ export const ShadcnFinances: React.FC = () => {
             <div className="text-xs text-zinc-400 mt-2 flex flex-wrap items-center gap-1.5">
               <span>Взносы:</span>
               <InlineText
-                value={budget.depositDates || '10 и 25 числа каждого месяца'}
+                value={budget.depositDates || ''}
                 onChange={(val) => updateBudget({ depositDates: val })}
                 placeholder="Указать даты взносов"
                 className="text-zinc-300 font-medium"
               />
               <span className="text-zinc-600">·</span>
               <InlineText
-                value={budget.notes || 'Общий баланс и операции пары'}
+                value={budget.notes || (account ? 'Заметка о бюджете' : 'Общий баланс и операции пары')}
                 onChange={(val) => updateBudget({ notes: val })}
                 placeholder="Заметка к бюджету..."
                 className="text-zinc-400"
@@ -447,26 +443,30 @@ export const ShadcnFinances: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setDepositUser('egor');
-                setIsDepositModalOpen(true);
-              }}
-              className="rounded-full bg-white/[0.06] hover:bg-white/[0.12] px-4 py-2.5 text-xs font-medium text-white transition-all border-0 cursor-pointer"
-            >
-              + Внести вклад Егора
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDepositUser('anya');
-                setIsDepositModalOpen(true);
-              }}
-              className="rounded-full bg-white/[0.06] hover:bg-white/[0.12] px-4 py-2.5 text-xs font-medium text-white transition-all border-0 cursor-pointer"
-            >
-              + Внести вклад Ани
-            </button>
+            {(!account || member === 'egor') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDepositUser('egor');
+                  setIsDepositModalOpen(true);
+                }}
+                className="rounded-full bg-white/[0.06] hover:bg-white/[0.12] px-4 py-2.5 text-xs font-medium text-white transition-all border-0 cursor-pointer"
+              >
+                + Внести вклад Егора
+              </button>
+            )}
+            {(!account || member === 'anya') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDepositUser('anya');
+                  setIsDepositModalOpen(true);
+                }}
+                className="rounded-full bg-white/[0.06] hover:bg-white/[0.12] px-4 py-2.5 text-xs font-medium text-white transition-all border-0 cursor-pointer"
+              >
+                + Внести вклад Ани
+              </button>
+            )}
             <button
               type="button"
               onClick={handleQuickAddExpense}
@@ -478,90 +478,94 @@ export const ShadcnFinances: React.FC = () => {
         </div>
 
         {/* Contributions breakdown: Two seamless subsurfaces without border */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4">
+        <div className={account ? 'grid gap-5 pt-4' : 'grid grid-cols-1 md:grid-cols-2 gap-5 pt-4'}>
           {/* Egor Contribution */}
-          <div className="rounded-2xl bg-white/[0.025] p-5 space-y-3">
-            <div className="flex justify-between items-center text-xs">
-              <span className="text-zinc-300 font-medium">Вклад Егора</span>
-              <div className="flex items-center gap-1 text-white font-medium tabular-nums">
-                <InlineNumber
-                  value={budget.egorContribution}
-                  onChange={(val) => updateBudgetContributions(val, budget.anyaContribution, budgetTarget)}
-                  suffix=" ₽"
-                  className="text-white font-medium tabular-nums"
+          {(!account || member === 'egor') && (
+            <div className="rounded-2xl bg-white/[0.025] p-5 space-y-3">
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-zinc-300 font-medium">Вклад Егора</span>
+                <div className="flex items-center gap-1 text-white font-medium tabular-nums">
+                  <InlineNumber
+                    value={budget.egorContribution}
+                    onChange={(val) => updateBudgetContributions(val, budget.anyaContribution, budgetTarget)}
+                    suffix=" ₽"
+                    className="text-white font-medium tabular-nums"
+                  />
+                  <span className="text-zinc-500">/</span>
+                  <InlineNumber
+                    value={egorTarget}
+                    onChange={(val) => updateBudget({ egorTarget: val })}
+                    placeholder="Цель"
+                    suffix=" ₽"
+                    className="text-zinc-400 hover:text-zinc-200 tabular-nums"
+                  />
+                  {egorTarget > 0 && (
+                    <span className="text-zinc-500 text-[11px] ml-1">({egorProgress}%)</span>
+                  )}
+                </div>
+              </div>
+              {egorTarget > 0 ? (
+                <div className="h-2 w-full rounded-full bg-white/[0.06] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-sky-400 transition-all duration-500"
+                    style={{ width: `${egorProgress}%` }}
+                  />
+                </div>
+              ) : null}
+              <div className="text-[11px] text-zinc-500">
+                <InlineText
+                  value={budget.egorNote || 'Вклад зафиксирован'}
+                  onChange={(val) => updateBudget({ egorNote: val })}
+                  placeholder="Заметка к вкладу..."
+                  className="text-zinc-500 hover:text-zinc-300"
                 />
-                <span className="text-zinc-500">/</span>
-                <InlineNumber
-                  value={egorTarget}
-                  onChange={(val) => updateBudget({ egorTarget: val })}
-                  placeholder="Цель"
-                  suffix=" ₽"
-                  className="text-zinc-400 hover:text-zinc-200 tabular-nums"
-                />
-                {egorTarget > 0 && (
-                  <span className="text-zinc-500 text-[11px] ml-1">({egorProgress}%)</span>
-                )}
               </div>
             </div>
-            {egorTarget > 0 ? (
-              <div className="h-2 w-full rounded-full bg-white/[0.06] overflow-hidden">
-                <div 
-                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-sky-400 transition-all duration-500"
-                  style={{ width: `${egorProgress}%` }}
-                />
-              </div>
-            ) : null}
-            <div className="text-[11px] text-zinc-500">
-              <InlineText
-                value={budget.egorNote || 'Вклад зафиксирован'}
-                onChange={(val) => updateBudget({ egorNote: val })}
-                placeholder="Заметка к вкладу..."
-                className="text-zinc-500 hover:text-zinc-300"
-              />
-            </div>
-          </div>
+          )}
 
           {/* Anya Contribution */}
-          <div className="rounded-2xl bg-white/[0.025] p-5 space-y-3">
-            <div className="flex justify-between items-center text-xs">
-              <span className="text-zinc-300 font-medium">Вклад Ани</span>
-              <div className="flex items-center gap-1 text-white font-medium tabular-nums">
-                <InlineNumber
-                  value={budget.anyaContribution}
-                  onChange={(val) => updateBudgetContributions(budget.egorContribution, val, budgetTarget)}
-                  suffix=" ₽"
-                  className="text-white font-medium tabular-nums"
+          {(!account || member === 'anya') && (
+            <div className="rounded-2xl bg-white/[0.025] p-5 space-y-3">
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-zinc-300 font-medium">Вклад Ани</span>
+                <div className="flex items-center gap-1 text-white font-medium tabular-nums">
+                  <InlineNumber
+                    value={budget.anyaContribution}
+                    onChange={(val) => updateBudgetContributions(budget.egorContribution, val, budgetTarget)}
+                    suffix=" ₽"
+                    className="text-white font-medium tabular-nums"
+                  />
+                  <span className="text-zinc-500">/</span>
+                  <InlineNumber
+                    value={anyaTarget}
+                    onChange={(val) => updateBudget({ anyaTarget: val })}
+                    placeholder="Цель"
+                    suffix=" ₽"
+                    className="text-zinc-400 hover:text-zinc-200 tabular-nums"
+                  />
+                  {anyaTarget > 0 && (
+                    <span className="text-zinc-500 text-[11px] ml-1">({anyaProgress}%)</span>
+                  )}
+                </div>
+              </div>
+              {anyaTarget > 0 ? (
+                <div className="h-2 w-full rounded-full bg-white/[0.06] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
+                    style={{ width: `${anyaProgress}%` }}
+                  />
+                </div>
+              ) : null}
+              <div className="text-[11px] text-zinc-500">
+                <InlineText
+                  value={budget.anyaNote || 'Вклад зафиксирован'}
+                  onChange={(val) => updateBudget({ anyaNote: val })}
+                  placeholder="Заметка к вкладу..."
+                  className="text-zinc-500 hover:text-zinc-300"
                 />
-                <span className="text-zinc-500">/</span>
-                <InlineNumber
-                  value={anyaTarget}
-                  onChange={(val) => updateBudget({ anyaTarget: val })}
-                  placeholder="Цель"
-                  suffix=" ₽"
-                  className="text-zinc-400 hover:text-zinc-200 tabular-nums"
-                />
-                {anyaTarget > 0 && (
-                  <span className="text-zinc-500 text-[11px] ml-1">({anyaProgress}%)</span>
-                )}
               </div>
             </div>
-            {anyaTarget > 0 ? (
-              <div className="h-2 w-full rounded-full bg-white/[0.06] overflow-hidden">
-                <div 
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
-                  style={{ width: `${anyaProgress}%` }}
-                />
-              </div>
-            ) : null}
-            <div className="text-[11px] text-zinc-500">
-              <InlineText
-                value={budget.anyaNote || 'Вклад зафиксирован'}
-                onChange={(val) => updateBudget({ anyaNote: val })}
-                placeholder="Заметка к вкладу..."
-                className="text-zinc-500 hover:text-zinc-300"
-              />
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -571,18 +575,18 @@ export const ShadcnFinances: React.FC = () => {
           <div>
             <div className="flex items-center gap-2.5">
               <h3 className="text-xl font-semibold tracking-tight text-white">
-                Карты Егора и Ани
+                {account ? 'Мои карты' : 'Карты Егора и Ани'}
               </h3>
               <span className="rounded-full bg-white/[0.08] text-zinc-300 text-xs px-2.5 py-0.5 tabular-nums">
-                {cardsList.length} {cardsList.length === 1 ? 'карта' : cardsList.length < 5 ? 'карты' : 'карт'}
+                {activeCards.length}
               </span>
             </div>
             <p className="text-xs text-zinc-400 mt-1">
-              Реальные карты с повышенным кэшбэком месяца. Кликните для выбора и управления.
+              Карты и категории кэшбэка хранятся на этом устройстве.
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={handleOpenAddCard}
@@ -599,10 +603,10 @@ export const ShadcnFinances: React.FC = () => {
         </div>
 
         {/* Dynamic Cards Grid: Aspect ratio 1.586/1, metal specular highlight, deep shadow, ZERO colored borders */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-start">
-          {cardsList.map((card) => {
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-start">
+          {activeCards.map((card) => {
             const theme = getCardTheme(card);
-            const isSelected = activeCardId === card.id;
+            const isSelected = currentCard?.id === card.id;
             const holder = getCardHolder(card);
             const digits = getCardDigits(card);
             const tag = getCardTag(card);
@@ -618,7 +622,7 @@ export const ShadcnFinances: React.FC = () => {
                   }`}
                 >
                   {/* Specular Radial Glare */}
-                  <div 
+                  <div
                     className="absolute inset-0 pointer-events-none opacity-40 mix-blend-overlay"
                     style={{
                       background: 'radial-gradient(circle at 25% 15%, rgba(255,255,255,0.8), transparent 60%)'
@@ -701,7 +705,7 @@ export const ShadcnFinances: React.FC = () => {
                   >
                     <Edit3 className="h-3.5 w-3.5" />
                   </button>
-                  {cardsList.length > 1 && (
+                  {activeCards.length > 0 && (
                     <button
                       type="button"
                       onClick={(e) => {
@@ -721,20 +725,20 @@ export const ShadcnFinances: React.FC = () => {
         </div>
 
         {/* ── 3. SINGLE SEAMLESS INSPECTOR: УПРАВЛЕНИЕ КАРТОЙ (Zero Matryoshka, Zero Inner Borders) ── */}
-        {currentCard && (
+        {activeCards.length > 0 && currentCard && (
           <div className="nexus-surface p-6 sm:p-8 space-y-6">
             {/* Card Header info */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]" />
-                <div>
-                  <div className="flex items-center gap-2">
+                <div className="min-w-0 [overflow-wrap:anywhere]">
+                  <div className="flex flex-wrap items-center gap-2">
                     <InlineText
                       value={currentCard.bankName}
                       onChange={(val) => updateCashbackCard(currentCard.id, { bankName: val })}
                       className="text-lg font-semibold text-white tracking-tight"
                     />
-                    <span className="text-xs text-zinc-400">·</span>
+                    <span className="hidden text-xs text-zinc-400 sm:inline">·</span>
                     <InlineText
                       value={getCardTag(currentCard)}
                       onChange={(val) => updateCashbackCard(currentCard.id, { specialFeature: val })}
@@ -757,7 +761,7 @@ export const ShadcnFinances: React.FC = () => {
                   <Edit3 className="h-3.5 w-3.5" />
                   <span>Настроить карту</span>
                 </button>
-                {cardsList.length > 1 && (
+                {activeCards.length > 0 && (
                   <button
                     type="button"
                     onClick={() => handleDeleteCard(currentCard.id)}
@@ -992,7 +996,7 @@ export const ShadcnFinances: React.FC = () => {
                       />
                       <span>·</span>
                       <InlineText
-                        value={bill.periodText || 'Ноябрь 2026'}
+                        value={bill.periodText || currentMonth}
                         onChange={(val) => updateUtilityBill(bill.id, { periodText: val })}
                         className="text-xs text-zinc-500"
                       />
@@ -1081,7 +1085,7 @@ export const ShadcnFinances: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-zinc-400 mt-1">
-              Все реальные операции пары: пополнения бюджета, расходы и зачисленный кэшбэк. Суммы и названия кликабельны для редактирования.
+              Операции на этом устройстве. Нажми на сумму или название, чтобы их изменить.
             </p>
           </div>
 
@@ -1162,7 +1166,7 @@ export const ShadcnFinances: React.FC = () => {
             })
           ) : (
             <div className="py-8 text-center text-xs text-zinc-500">
-              Операций пока нет. Внесите вклад Егора или Ани, либо нажмите «+ Записать расход».
+              Операций пока нет. Нажми «Записать операцию», чтобы добавить первую.
             </div>
           )}
         </div>
@@ -1206,10 +1210,10 @@ export const ShadcnFinances: React.FC = () => {
         <DialogContent className="sm:max-w-md bg-[#0D101A]/95 backdrop-blur-2xl border-white/[0.08] text-zinc-100 rounded-[28px]">
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-white">
-              {editingCardId ? 'Редактировать банковскую карту' : 'Добавить новую банковскую карту'}
+              {editingCardId ? 'Изменить карту' : 'Новая карта'}
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              Карта появится в витрине с металлическим градиентом и категориями кэшбэка
+              Сохраняется только на этом устройстве.
             </DialogDescription>
           </DialogHeader>
 
@@ -1227,7 +1231,7 @@ export const ShadcnFinances: React.FC = () => {
               />
             </div>
 
-            <div>
+            {!account && <div>
               <label className="block text-xs font-medium text-zinc-300 mb-1.5">
                 Владелец карты
               </label>
@@ -1247,11 +1251,11 @@ export const ShadcnFinances: React.FC = () => {
                   </button>
                 ))}
               </div>
-            </div>
+            </div>}
 
             <div>
               <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-                Цветовая тема градиента
+                Цвет карты
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {(Object.keys(CARD_GRADIENT_PRESETS) as CardGradientPreset[]).map((key) => {
@@ -1277,14 +1281,14 @@ export const ShadcnFinances: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid min-[380px]:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-zinc-300 mb-1">
                   Последние 4 цифры
                 </label>
                 <Input
                   maxLength={4}
-                  placeholder="1234 (необязательно)"
+                  placeholder="1234"
                   value={cardFormDigits}
                   onChange={(e) => setCardFormDigits(e.target.value)}
                   className="h-9 text-xs tabular-nums rounded-full bg-white/[0.04] border-white/[0.08]"
@@ -1293,10 +1297,10 @@ export const ShadcnFinances: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-medium text-zinc-300 mb-1">
-                  Подпись / Особенность
+                  Подпись
                 </label>
                 <Input
-                  placeholder="Основная карта"
+                  placeholder="Основная"
                   value={cardFormSpecial}
                   onChange={(e) => setCardFormSpecial(e.target.value)}
                   className="h-9 text-xs rounded-full bg-white/[0.04] border-white/[0.08]"
@@ -1419,7 +1423,7 @@ export const ShadcnFinances: React.FC = () => {
               Внести вклад в бюджет: {depositUser === 'egor' ? 'Егор' : 'Аня'}
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-400">
-              Пополнение общего фонда пары на текущий месяц.
+              Пополнение ручного бюджета на этом устройстве.
             </DialogDescription>
           </DialogHeader>
 

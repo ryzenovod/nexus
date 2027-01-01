@@ -1,10 +1,11 @@
+import { memberOf } from '@/services/member';
 import { ChoosePassword } from './ChoosePassword';
 import { displayNickname } from '@/services/nickname';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
 import { Button } from '@/components/ui/button';
 import { accountMode, authClient, clientForAccessToken, supabaseOrigin } from '@/services/supabaseClient';
-import { createNexusStore, NexusStoreContext } from '@/store/useNexusStore';
+import { createMemberStore, NexusStoreContext } from '@/store/useNexusStore';
 import { createPrivateLedger, offlineLedger } from '@/finance/storage';
 import { createPrivateFinanceOverview, offlineFinanceOverview } from '@/finance/privateOverview';
 import { SupabaseAuthPanel } from './SupabaseAuthPanel';
@@ -27,7 +28,7 @@ function MemberWorkspace({ account, children }: { account: Account; children: Re
   const [resources] = useState(() => {
     const scope = supabaseOrigin + ':' + account.user.id;
     return {
-      store: createNexusStore(scope),
+      store: createMemberStore(scope, memberOf(account)),
       finance: { ledger: createPrivateLedger(scope), overview: createPrivateFinanceOverview() },
     };
   });

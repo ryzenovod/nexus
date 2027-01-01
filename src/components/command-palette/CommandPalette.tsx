@@ -1,3 +1,5 @@
+import { memberOf } from '@/services/member';
+import { useAccount } from '@/components/settings/AccountWorkspace';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -36,6 +38,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onToggleWidgetMode,
   onOpenSettings,
 }) => {
+  const account = useAccount();
+  const member = memberOf(account);
   const [input, setInput] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const { tasks, addTask, toggleTaskCompletion } = useNexusStore();
@@ -77,7 +81,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     let bracketColor: BracketColor = 'active';
 
     // Parse assignee
-    if (text.includes('@егор') || text.includes('@egor')) {
+    if (account) {
+      assignee = member ?? 'together';
+    } else if (text.includes('@егор') || text.includes('@egor')) {
       assignee = 'egor';
       cleanTitle = cleanTitle.replace(/@егор|@egor/gi, '');
     } else if (text.includes('@аня') || text.includes('@anya')) {
@@ -93,18 +99,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       category = 'Финансы';
       bracketColor = 'finance';
       cleanTitle = cleanTitle.replace(/#финансы|#деньги|#жкх/gi, '');
-    } else if (text.includes('#япрофи') || text.includes('#дфо') || text.includes('#цфо')) {
+    } else if ((!account || member === 'anya') && (text.includes('#япрофи') || text.includes('#дфо') || text.includes('#цфо'))) {
       category = 'Я-Профи';
       bracketColor = 'critical';
       cleanTitle = cleanTitle.replace(/#япрофи|#дфо|#цфо/gi, '');
-    } else if (text.includes('#вшэ')) {
+    } else if ((!account || member === 'egor') && (text.includes('#вшэ') || /#уч[её]ба/i.test(text))) {
       category = 'ВШЭ';
       bracketColor = 'cyber';
-      cleanTitle = cleanTitle.replace(/#вшэ/gi, '');
-    } else if (text.includes('#рудн') || text.includes('#учеба')) {
+      cleanTitle = cleanTitle.replace(/#вшэ|#уч[её]ба/gi, '');
+    } else if ((!account || member === 'anya') && (text.includes('#рудн') || /#уч[её]ба/i.test(text))) {
       category = 'РУДН';
       bracketColor = 'cyber';
-      cleanTitle = cleanTitle.replace(/#рудн|#учеба/gi, '');
+      cleanTitle = cleanTitle.replace(/#рудн|#уч[её]ба/gi, '');
     } else if (text.includes('#работа') || text.includes('#openmap')) {
       category = 'Работа';
       bracketColor = 'critical';
@@ -233,7 +239,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
                   <Sparkles className="h-3.5 w-3.5" />
-                  Создать задачу естественным языком (нажмите Enter):
+                  Новая задача
                 </span>
                 <button
                   type="button"
@@ -244,19 +250,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 </button>
               </div>
 
-              <div className="mt-2 text-sm font-medium text-white">
+              <div className="mt-2 text-sm font-medium text-white [overflow-wrap:anywhere]">
                 «{parsedNLP.title}»
               </div>
 
               <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-zinc-300">
                 <span className="rounded-md bg-white/[0.06] px-2 py-0.5">
-                  Исполнитель: {parsedNLP.assignee === 'egor' ? 'Егор' : parsedNLP.assignee === 'anya' ? 'Аня' : 'Вместе'}
+                  {account ? 'Личное · на устройстве' : parsedNLP.assignee === 'egor' ? 'Егор' : parsedNLP.assignee === 'anya' ? 'Аня' : 'Вместе'}
                 </span>
                 <span className="rounded-md bg-white/[0.06] px-2 py-0.5">
                   Зона: {parsedNLP.room}
                 </span>
                 <span className="rounded-md bg-white/[0.06] px-2 py-0.5">
-                  Срок: {parsedNLP.date}
+                  {parsedNLP.date === 'inbox' ? 'Без срока' : parsedNLP.date}
                 </span>
                 {parsedNLP.price && (
                   <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 tabular-nums text-emerald-300 font-medium">

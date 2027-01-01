@@ -29,7 +29,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { money } from '@/finance/ledger';
-import { useLocalFinance } from '@/components/settings/AccountWorkspace';
+import { useAccount, useLocalFinance } from '@/components/settings/AccountWorkspace';
 
 interface ShadcnOverviewProps {
   tasks: NexusTask[];
@@ -52,10 +52,12 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
   onDeleteTask,
   activeWeekOffset,
   onOffsetChange,
-  selectedAssignee,
+  selectedAssignee: filter,
   onAssigneeChange,
   onNavigateTab,
 }) => {
+  const account = useAccount();
+  const selectedAssignee = account ? 'all' : filter;
   const { gcalEvents, budget, utilityBills, addTask, updateBudgetBalance, updateBudgetContributions } = useNexusStore();
   const { overview: { subscribePrivateFinance, getPrivateFinanceSnapshot } } = useLocalFinance();
   const privateFinance = useSyncExternalStore(subscribePrivateFinance, getPrivateFinanceSnapshot);
@@ -244,7 +246,7 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
           <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500 rounded-full blur-3xl opacity-20 pointer-events-none transition-opacity group-hover:opacity-35" />
 
           <div className="flex flex-row items-center justify-between pb-3">
-            <span className="text-xs font-medium text-zinc-400">TickTick Задачи</span>
+            <span className="text-xs font-medium text-zinc-400">Активные задачи</span>
             <div className="p-2 rounded-full bg-emerald-500/10 text-emerald-400">
               <CheckCircle2 className="h-4 w-4" />
             </div>
@@ -296,7 +298,7 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
           <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500 rounded-full blur-3xl opacity-20 pointer-events-none transition-opacity group-hover:opacity-35" />
 
           <div className="flex flex-row items-center justify-between pb-3">
-            <span className="text-xs font-medium text-zinc-400">Совместный бюджет · ручной</span>
+            <span className="text-xs font-medium text-zinc-400">{account ? 'Мой бюджет на устройстве' : 'Совместный бюджет · ручной'}</span>
             <div className="p-2 rounded-full bg-amber-500/10 text-amber-400">
               <CreditCard className="h-4 w-4" />
             </div>
@@ -341,7 +343,7 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
             </div>
           ) : (
             <p className="text-xs text-zinc-500 mt-2">
-              Вклады: Егор {budget.egorContribution || 0} ₽ · Аня {budget.anyaContribution || 0} ₽ →
+              {account ? 'Общие расходы — в разделе «Финансы»' : <>Вклады: Егор {budget.egorContribution || 0} ₽ · Аня {budget.anyaContribution || 0} ₽ →</>}
             </p>
           )}
         </div>
@@ -408,7 +410,7 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
             <div>
               <h3 className="text-xl font-semibold tracking-tight text-white">Календарь и задачи недели</h3>
               <p className="text-xs text-zinc-400 mt-1">
-                {weekDays[0].dayNumber} {weekDays[0].monthName} — {weekDays[6].dayNumber} {weekDays[6].monthName} 2026
+                {weekDays[0].dayNumber} {weekDays[0].monthName} — {weekDays[6].dayNumber} {weekDays[6].monthName} {weekDays[6].dateObj.getFullYear()}
               </p>
             </div>
             {activeWeekOffset !== 0 && (
@@ -418,7 +420,7 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {/* Week navigation pill */}
             <div className="flex items-center rounded-full bg-white/[0.04] p-1">
               <button
@@ -449,22 +451,24 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
             </div>
 
             {/* Assignee filter toggle */}
-            <div className="flex items-center rounded-full bg-white/[0.04] p-1">
-              {(['all', 'egor', 'anya'] as const).map(a => (
-                <button
-                  key={a}
-                  type="button"
-                  onClick={() => onAssigneeChange(a)}
-                  className={`h-7 px-3 text-xs rounded-full transition-all cursor-pointer ${
-                    selectedAssignee === a
-                      ? 'bg-white text-zinc-950 font-medium shadow-xs'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  {a === 'all' ? 'Все' : a === 'egor' ? 'Егор' : 'Аня'}
-                </button>
-              ))}
-            </div>
+            {!account && (
+              <div className="flex items-center rounded-full bg-white/[0.04] p-1">
+                {(['all', 'egor', 'anya'] as const).map(a => (
+                  <button
+                    key={a}
+                    type="button"
+                    onClick={() => onAssigneeChange(a)}
+                    className={`h-7 px-3 text-xs rounded-full transition-all cursor-pointer ${
+                      selectedAssignee === a
+                        ? 'bg-white text-zinc-950 font-medium shadow-xs'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {a === 'all' ? 'Все' : a === 'egor' ? 'Егор' : 'Аня'}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -475,7 +479,7 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
               <div
                 key={day.iso}
                 onClick={() => onAddTask(day.iso)}
-                className={`p-3.5 flex flex-col min-h-[190px] transition-all duration-300 cursor-pointer group/day ${
+                className={`p-3.5 flex flex-col sm:min-h-[150px] transition-all duration-300 cursor-pointer group/day ${
                   day.isToday 
                     ? 'rounded-[22px] bg-gradient-to-b from-indigo-500/[0.12] to-indigo-500/[0.03] ring-1 ring-indigo-400/25 shadow-[0_12px_30px_-10px_rgba(99,102,241,0.25)]' 
                     : 'rounded-[22px] bg-white/[0.02] hover:bg-white/[0.035]'
@@ -594,10 +598,10 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4">
           <div>
             <h3 className="text-xl font-semibold tracking-tight text-white">
-              Все задачи и хабы обустройства
+              Задачи
             </h3>
             <p className="text-xs text-zinc-400 mt-1">
-              {tasks.length} задач и хабов в текущем рабочем пространстве
+              {account ? 'Только на этом устройстве' : 'Все задачи'}
             </p>
           </div>
 
@@ -692,7 +696,7 @@ export const ShadcnOverview: React.FC<ShadcnOverviewProps> = ({
                       </span>
                     )}
                     <span className="rounded-full bg-white/[0.05] px-2.5 py-1 text-[11px] text-zinc-300">
-                      {task.assignee === 'egor' ? 'Егор' : task.assignee === 'anya' ? 'Аня' : 'Вместе'}
+                      {account ? 'Личное' : task.assignee === 'egor' ? 'Егор' : task.assignee === 'anya' ? 'Аня' : 'Вместе'}
                     </span>
                   </div>
 
